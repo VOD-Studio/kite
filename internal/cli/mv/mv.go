@@ -1,4 +1,4 @@
-// Package mv 提供 MV 命令(issue #32 第一阶段:直连 endpoint,不经 gRPC/service)。
+// Package mv 提供 MV 命令(issue #32)。
 //
 // 上游现状(2026-10 实测):独立的 /mv/url 接口已下线(weapi / eapi 均业务 404),
 // 多清晰度播放地址由 /mv/detail 的 brs 字段返回,`kite mv url` 即经 Detail 取;
@@ -28,11 +28,18 @@ func NewCommand(k *kit.Kit) *cobra.Command {
 }
 
 // annotateMvRpcs 给 mv 组各子命令打 rpc 注解(PRD-0014 #B 命令树守护)。
-// 第一阶段(#32)只有 endpoint 声明,MvService rpc 在第二阶段 proto 建模;
-// 此处暂标空,rpc 落地后补 "MvService/GetMv" 等。
 func annotateMvRpcs(c *cobra.Command) {
+	rpcs := map[string][]string{
+		"detail":     {"MvService/GetMv"},
+		"url":        {"MvService/GetMv"},
+		"top":        {"MvService/TopMvs"},
+		"similar":    {"MvService/SimilarMvs"},
+		"subscribed": {"MvService/SubscribedMvs"},
+	}
 	for _, sub := range c.Commands() {
-		kit.AnnotateRpcs(sub)
+		if r, ok := rpcs[sub.Name()]; ok {
+			kit.AnnotateRpcs(sub, r...)
+		}
 	}
 }
 

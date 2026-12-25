@@ -61,7 +61,7 @@ cmd/*
 - **新增 service 登记两处**:`internal/servicegen` 的 `specs` 与 `internal/server` 的 `services` 表(gRPC 与 REST 一起登记)。全部守护从 proto 注册表枚举 rpc,漏登记由 servicegen、`internal/server/rpc_contract_test.go`、`internal/cli/rpc_guard_test.go` 变红。
 - **部署探针只能走公开协议**:`cmd/kite-probe` 不依赖 `internal/`。由 `internal/archtest` 守护;探针行为由 `cmd/kite-probe/main_test.go` 对真实 server 验证。
 - **`/player/v1` 是 `packages/kite-player` 和自建后端共同依赖的契约**(约定):字段只增不改;改 `internal/public/dto.go` 同步 `packages/kite-player/src/core/types.ts` 与 `docs/player.md`。
-- **新域接入节奏**(约定):endpoint 声明 + CLI 直连验证 → proto 建模 → TUI 视图。尚未建模的域(评论 / MV / 排行榜 / 电台 / 网盘 / 签到等)由 issue #34 追踪;当前 RPC 数量以 `proto/` 为准,文档里不写死数字。
+- **新域接入节奏**(约定):endpoint 声明 + CLI 直连验证 → proto 建模 → TUI 视图。尚未建模的域(云盘 / 签到等)由 issue #34 追踪;当前 RPC 数量以 `proto/` 为准,文档里不写死数字。
 
 ### 已知债务(诚实登记)
 

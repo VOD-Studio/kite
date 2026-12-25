@@ -1,7 +1,7 @@
 // Package comment 的写操作接口声明(需登录态,cookie override 路径)。
 //
 // 与收藏专辑同一形态:Cache=nil(不缓存),Auth=AuthLoggedIn;响应仅 code
-// (engine 统一校验),MapResponse 回填操作后状态或尽量解出评论 ID。
+// (Meta.Write 使 engine 严格校验),MapResponse 回填操作后状态或尽量解出评论 ID。
 // 匿名调用会被上游拦截(code=301,engine 映射「登录态失效」)——2026-10 真实
 // 上游验证,登录态下的实际行为本机无 cookie,未验证(见 #28 交付说明)。
 package comment
@@ -23,7 +23,7 @@ func writeMeta(path string) engine.Meta {
 //
 // 上游 /weapi/v1/comment/like 与 /weapi/v1/comment/unlike,body 相同(threadId、
 // commentId),只有 path 不同,故单 endpoint + PathFunc 按 like 取 path
-// (语义与 song.Like 的 like 布尔一致,Phase 2 建模为一个 rpc)。
+// (语义与 song.Like 的 like 布尔一致,对应一个 rpc)。
 var Like = &engine.Endpoint[*mmpb.LikeCommentRequest, *mmpb.LikeCommentResponse]{
 	Meta: writeMeta("/weapi/v1/comment/like"), // 占位,实际 path 由 PathFunc 生成
 	PathFunc: func(req *mmpb.LikeCommentRequest) string {
@@ -36,6 +36,9 @@ var Like = &engine.Endpoint[*mmpb.LikeCommentRequest, *mmpb.LikeCommentResponse]
 	MapRequest: func(req *mmpb.LikeCommentRequest) (map[string]any, error) {
 		tid, err := threadID(req.GetResourceType(), req.GetResourceId())
 		if err != nil {
+			return nil, err
+		}
+		if err := checkCommentID(req.GetCommentId()); err != nil {
 			return nil, err
 		}
 		return map[string]any{"threadId": tid, "commentId": req.GetCommentId()}, nil
@@ -53,6 +56,9 @@ var Add = &engine.Endpoint[*mmpb.AddCommentRequest, *mmpb.AddCommentResponse]{
 	MapRequest: func(req *mmpb.AddCommentRequest) (map[string]any, error) {
 		tid, err := threadID(req.GetResourceType(), req.GetResourceId())
 		if err != nil {
+			return nil, err
+		}
+		if err := checkContent(req.GetContent()); err != nil {
 			return nil, err
 		}
 		return map[string]any{"threadId": tid, "content": req.GetContent()}, nil
@@ -78,6 +84,12 @@ var Reply = &engine.Endpoint[*mmpb.ReplyCommentRequest, *mmpb.ReplyCommentRespon
 		if err != nil {
 			return nil, err
 		}
+		if err := checkCommentID(req.GetCommentId()); err != nil {
+			return nil, err
+		}
+		if err := checkContent(req.GetContent()); err != nil {
+			return nil, err
+		}
 		return map[string]any{"threadId": tid, "commentId": req.GetCommentId(), "content": req.GetContent()}, nil
 	},
 	MapResponse: func(_ *mmpb.ReplyCommentRequest, raw json.RawMessage) (*mmpb.ReplyCommentResponse, error) {
@@ -97,6 +109,9 @@ var Delete = &engine.Endpoint[*mmpb.DeleteCommentRequest, *mmpb.DeleteCommentRes
 	MapRequest: func(req *mmpb.DeleteCommentRequest) (map[string]any, error) {
 		tid, err := threadID(req.GetResourceType(), req.GetResourceId())
 		if err != nil {
+			return nil, err
+		}
+		if err := checkCommentID(req.GetCommentId()); err != nil {
 			return nil, err
 		}
 		return map[string]any{"threadId": tid, "commentId": req.GetCommentId()}, nil

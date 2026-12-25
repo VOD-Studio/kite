@@ -188,6 +188,43 @@ var specs = []serviceSpec{
 		},
 		CustomReason: "取全量后筛选分页的组合调用(compose.UserPlaylists),手写在 user.go",
 	},
+	{
+		File: mmpb.File_netease_music_v1_toplist_proto, PkgAlias: "toplistendpoint", PkgPath: endpointRoot + "toplist",
+		Forwards: map[string]forward{
+			"Toplists":      {Var: "List"},
+			"ToplistDetail": {Var: "Detail"},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_mv_proto, PkgAlias: "mvendpoint", PkgPath: endpointRoot + "mv",
+		Forwards: map[string]forward{
+			"GetMv":         {Var: "Detail"},
+			"SimilarMvs":    {Var: "Similar"},
+			"TopMvs":        {Var: "Top"},
+			"SubscribedMvs": {Var: "Subscribed"},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_comment_proto, PkgAlias: "commentendpoint", PkgPath: endpointRoot + "comment",
+		Forwards: map[string]forward{
+			"CommentList":   {Var: "List"},
+			"HotComments":   {Var: "Hot"},
+			"AddComment":    {Var: "Add", Override: true},
+			"ReplyComment":  {Var: "Reply", Override: true},
+			"LikeComment":   {Var: "Like", Override: true},
+			"DeleteComment": {Var: "Delete", Override: true},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_djradio_proto, PkgAlias: "djradioendpoint", PkgPath: endpointRoot + "djradio",
+		Forwards: map[string]forward{
+			"DjCategories":       {Var: "Categories"},
+			"DjPrograms":         {Var: "Programs"},
+			"DjProgramDetail":    {Var: "ProgramDetail"},
+			"SubscribedDjRadios": {Var: "Subscribed"},
+			"SubscribeDjRadio":   {Var: "Subscribe", Override: true},
+		},
+	},
 }
 
 // Generate 生成全部 service 转发文件。proto 里出现未登记的 rpc 时返回错误——

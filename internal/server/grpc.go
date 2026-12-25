@@ -94,6 +94,28 @@ var services = []serviceBinding{
 		},
 		mmpb.RegisterUserServiceHandlerFromEndpoint,
 	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterToplistServiceServer(s, service.NewToplistServer(eng))
+		},
+		mmpb.RegisterToplistServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) { mmpb.RegisterMvServiceServer(s, service.NewMvServer(eng)) },
+		mmpb.RegisterMvServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterCommentServiceServer(s, service.NewCommentServer(eng))
+		},
+		mmpb.RegisterCommentServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterDjRadioServiceServer(s, service.NewDjRadioServer(eng))
+		},
+		mmpb.RegisterDjRadioServiceHandlerFromEndpoint,
+	},
 }
 
 // Options 是服务的运行参数。

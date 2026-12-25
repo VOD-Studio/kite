@@ -77,7 +77,7 @@ grpc-gateway 把 status 序列化为 JSON,`details` 里就是 `ErrorInfo`:
 同时传两种凭据、空或多个账号 ID 返回 `INVALID_CREDENTIALS`。不配置 `KITE_SERVER_ACCOUNTS_FILE` 时保留直传行为,选择账号 ID 返回 `ACCOUNTS_DISABLED`。账号只能由其所属服务调用方使用,不会自动挑选或回退到其它账号;完整所有权与持久化规则见 [接入指南](integration.md)及[服务安全](server-security.md)。
 登录引导接口 `SendCaptcha`、`LoginQrcode`、`LoginByCellphone`、`CheckQrcode` 不接受账号选择器,携带账号 ID 也返回 `INVALID_CREDENTIALS`;这些调用应省略账号 ID 头。
 
-直传模式需要登录的接口缺失或失效返回 `LOGIN_REQUIRED`。少数接口为**可选登录**(如 `SongService/GetSongURL`、`UserService/UserPlaylist`、`PlaylistService/GetPlaylist`、`PlaylistService/AllTracks`,以 proto 为准):无凭据按匿名执行;带 cookie 按该账号执行,上游可能在 cookie 失效时按匿名返回公开内容。显式选择不存在、无权或已过期的托管账号则分别报账号原因码,即使接口允许匿名也不会悄悄降级。
+直传模式需要登录的接口缺失或失效返回 `LOGIN_REQUIRED`。少数接口为**可选登录**(如 `SongService/GetSongURL`、`UserService/UserPlaylist`、`PlaylistService/GetPlaylist`、`PlaylistService/AllTracks`、`CommentService/CommentList`、`CommentService/HotComments`,以 proto 为准):无凭据按匿名执行;带 cookie 按该账号执行,上游可能在 cookie 失效时按匿名返回公开内容。显式选择不存在、无权或已过期的托管账号则分别报账号原因码,即使接口允许匿名也不会悄悄降级。
 
 托管 `LoginStatus` 的空登录态或上游未授权将该版本账号标为过期,返回 `ACCOUNT_EXPIRED`;一般网络错误及权益不足不会使账号过期。并发新登录使旧快照失效时返回 `ACCOUNT_CHANGED`。存储加载失败会拒绝启动,运行期持久化失败返回脱敏的 `INTERNAL`,不报告成功且不发布未落盘变更。
 

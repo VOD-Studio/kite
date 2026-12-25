@@ -1,5 +1,4 @@
-// Package mv 定义 MV 域接口的声明(issue #32 第一阶段:endpoint 声明 +
-// CLI 直连验证,不经 gRPC / service)。
+// Package mv 定义 MV 域接口的声明(issue #32)。
 //
 // 上游现状(2026-10 实测):独立的 /mv/url 接口已下线(weapi / eapi 各参数
 // 形态均业务 404),多清晰度播放地址由 /mv/detail 的 brs 字段返回,

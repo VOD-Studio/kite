@@ -160,7 +160,7 @@ func NewRootCommand() *cobra.Command {
 		album.NewCommand(k),
 		artist.NewCommand(k),
 		playlist.NewCommand(k),
-		comment.NewCommand(k), // 评论域 Phase A(#28):评论列表/热评 + 写操作
+		comment.NewCommand(k), // 评论域(#28):评论列表/热评 + 写操作
 		mv.NewCommand(k),
 	} {
 		c.GroupID = "music"

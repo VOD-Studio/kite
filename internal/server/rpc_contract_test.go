@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -184,7 +185,11 @@ func TestEveryRPCIsServedOverGRPCAndREST(t *testing.T) {
 		require.NoError(t, err)
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
 		_ = resp.Body.Close()
+		// 固定段路由(/mvs/top)被 /mvs/{mv_id} 抢先匹配时,gateway 会报路径参数类型错误。
+		require.NotContains(t, string(body), "type mismatch", "%s 的 REST 路由被带参数的路由遮住:%s", name, tmpl)
 		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusNotImplemented {
 			missing = append(missing, name+"(REST "+method+" "+tmpl+")")
 		}

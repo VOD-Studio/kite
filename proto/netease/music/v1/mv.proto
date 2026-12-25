@@ -2,19 +2,48 @@ syntax = "proto3";
 
 package netease.music.v1;
 
+import "google/api/annotations.proto";
 import "netease/music/v1/song.proto";
 
 option go_package = "github.com/VOD-Studio/kite/gen/go/netease/music/v1;mmpb";
 
 // MV 域(issue #32)。
 //
-// 第一阶段只有消息建模,MvService rpc 在第二阶段接入;endpoint 声明
-// (internal/netease/endpoint/mv)与 CLI(kite mv)已先用这些消息。
-//
 // 上游现状(2026-10 实测):
 // - 独立的 /mv/url 接口已下线(weapi / eapi 均业务 404),多清晰度播放地址
 //   由 /mv/detail 的 brs 字段返回(见 Mv.urls);
 // - MV 排行的现行接口是 /mv/toplist(老 /top/mv 已业务 404)。
+
+// MvService 提供 MV 的查询。
+service MvService {
+  // GetMv 获取 MV 详情,含多清晰度播放地址(带签名、有时效,不要长期保存)。
+  rpc GetMv(GetMvRequest) returns (GetMvResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/mvs/{mv_id}"
+    };
+  }
+
+  // SimilarMvs 获取相关 MV。
+  rpc SimilarMvs(SimilarMvsRequest) returns (SimilarMvsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/mvs/{mv_id}/similar"
+    };
+  }
+
+  // TopMvs 获取 MV 排行榜(恒返回全榜)。
+  rpc TopMvs(TopMvsRequest) returns (TopMvsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/mvs/top"
+    };
+  }
+
+  // SubscribedMvs 获取当前账号收藏的 MV(需登录态)。
+  rpc SubscribedMvs(SubscribedMvsRequest) returns (SubscribedMvsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/mvs/subscribed"
+    };
+  }
+}
 
 // Mv 是一个 MV。列表类接口(排行 / 相关 / 收藏)只填摘要字段,
 // 统计与播放地址仅详情接口返回。

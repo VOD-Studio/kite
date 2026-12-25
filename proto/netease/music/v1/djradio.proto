@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package netease.music.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "github.com/VOD-Studio/kite/gen/go/netease/music/v1;mmpb";
+
+// 主播电台域(issue #33)。一个电台(DjRadio)包含多期节目(DjProgram);
+// 节目的音频是一首歌曲,播放地址用 DjProgram.main_track_id 调 SongService/GetSongURL 取。
+
+// DjRadioService 提供主播电台的查询与订阅。
+service DjRadioService {
+  // DjCategories 获取电台分类列表。
+  rpc DjCategories(DjCategoriesRequest) returns (DjCategoriesResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/djradios/categories"
+    };
+  }
+
+  // DjPrograms 分页获取一个电台的节目列表。
+  rpc DjPrograms(DjProgramsRequest) returns (DjProgramsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/djradios/{radio_id}/programs"
+    };
+  }
+
+  // DjProgramDetail 获取一期节目的详情。
+  rpc DjProgramDetail(DjProgramDetailRequest) returns (DjProgramDetailResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/djradios/programs/{program_id}"
+    };
+  }
+
+  // SubscribedDjRadios 分页获取当前账号订阅的电台(需登录态)。
+  rpc SubscribedDjRadios(SubscribedDjRadiosRequest) returns (SubscribedDjRadiosResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/djradios/subscribed"
+    };
+  }
+
+  // SubscribeDjRadio 订阅 / 退订电台(写操作,需登录态)。
+  rpc SubscribeDjRadio(SubscribeDjRadioRequest) returns (SubscribeDjRadioResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/djradios/{radio_id}/subscribe"
+      body: "*"
+    };
+  }
+}
+
+// DjCategory 是一个电台分类。
+message DjCategory {
+  // 分类 ID。
+  int64 id = 1;
+  // 分类名(如「情感」)。
+  string name = 2;
+}
+
+// DjAnchor 是主播的公开身份摘要。
+message DjAnchor {
+  // 用户 ID。
+  int64 user_id = 1;
+  // 昵称。
+  string nickname = 2;
+  // 头像 URL。
+  string avatar_url = 3;
+}
+
+// DjRadio 是电台摘要。
+message DjRadio {
+  // 电台 ID。
+  int64 id = 1;
+  // 电台名。
+  string name = 2;
+  // 封面 URL。
+  string cover_url = 3;
+  // 简介。
+  string description = 4;
+  // 一级分类名。
+  string category = 5;
+  // 二级分类名。
+  string second_category = 6;
+  // 订阅数。
+  int64 sub_count = 7;
+  // 节目数。
+  int64 program_count = 8;
+  // 播放数。
+  int64 play_count = 9;
+  // 当前账号是否已订阅(匿名读取恒为 false)。
+  bool subscribed = 10;
+  // 主播(节目内嵌的电台上游可能不返回)。
+  DjAnchor anchor = 11;
+}
+
+// DjProgram 是一期电台节目。
+message DjProgram {
+  // 节目 ID。
+  int64 id = 1;
+  // 节目名。
+  string name = 2;
+  // 封面 URL。
+  string cover_url = 3;
+  // 节目描述。
+  string description = 4;
+  // 时长(毫秒)。
+  int64 duration_ms = 5;
+  // 期数。
+  int64 serial_num = 6;
+  // 上架时间(毫秒时间戳)。
+  int64 create_time_ms = 7;
+  // 播放数。
+  int64 listener_count = 8;
+  // 点赞数。
+  int64 liked_count = 9;
+  // 分享数。
+  int64 share_count = 10;
+  // 评论数。
+  int64 comment_count = 11;
+  // 节目音频对应的歌曲 ID(取播放地址用)。
+  int64 main_track_id = 12;
+  // 所属电台。
+  DjRadio radio = 13;
+  // 主播。
+  DjAnchor anchor = 14;
+}
+
+// DjCategories 请求。
+message DjCategoriesRequest {}
+
+// DjCategories 响应。
+message DjCategoriesResponse {
+  // 全部分类。
+  repeated DjCategory categories = 1;
+}
+
+// DjPrograms 请求。
+message DjProgramsRequest {
+  // 电台 ID。
+  int64 radio_id = 1;
+  // 每页数量(<=0 时按 30)。
+  int32 limit = 2;
+  // 偏移量。
+  int32 offset = 3;
+  // true 按上架时间升序;默认降序,最新在前。
+  bool asc = 4;
+}
+
+// DjPrograms 响应。
+message DjProgramsResponse {
+  // 本页节目。
+  repeated DjProgram programs = 1;
+  // 节目总数。
+  int64 total = 2;
+  // 是否还有更多。
+  bool has_more = 3;
+}
+
+// DjProgramDetail 请求。
+message DjProgramDetailRequest {
+  // 节目 ID。
+  int64 program_id = 1;
+}
+
+// DjProgramDetail 响应。
+message DjProgramDetailResponse {
+  // 节目详情(含所属电台)。
+  DjProgram program = 1;
+}
+
+// SubscribedDjRadios 请求。
+message SubscribedDjRadiosRequest {
+  // 每页数量(<=0 时按 30)。
+  int32 limit = 1;
+  // 偏移量。
+  int32 offset = 2;
+}
+
+// SubscribedDjRadios 响应。
+message SubscribedDjRadiosResponse {
+  // 本页电台。
+  repeated DjRadio radios = 1;
+  // 订阅总数。
+  int64 total = 2;
+  // 是否还有更多。
+  bool has_more = 3;
+}
+
+// SubscribeDjRadio 请求。
+message SubscribeDjRadioRequest {
+  // 电台 ID。
+  int64 radio_id = 1;
+  // true 订阅 / false 退订。
+  bool subscribe = 2;
+}
+
+// SubscribeDjRadio 响应。
+message SubscribeDjRadioResponse {
+  // 操作后的订阅状态(回填请求值,上游响应仅 code)。
+  bool subscribed = 1;
+}

@@ -183,3 +183,30 @@ func TestList_MapResponse_SyntheticBeReplied(t *testing.T) {
 	require.Empty(t, second.GetBeReplied(), "null 的 beReplied 解成空切片,不报错")
 	require.NotNil(t, second.GetUser(), "缺 user 时回填空 CommentUser,不 panic")
 }
+
+// 写接口的必填参数在本地拦下,不把空评论 / 0 号评论打到上游。
+func TestWrite_RejectsMissingArguments(t *testing.T) {
+	t.Parallel()
+	song := mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_SONG
+
+	_, err := Add.MapRequest(&mmpb.AddCommentRequest{ResourceType: song, ResourceId: 1, Content: "  "})
+	require.ErrorContains(t, err, "内容不能为空")
+	_, err = Add.MapRequest(&mmpb.AddCommentRequest{ResourceType: song, Content: "x"})
+	require.ErrorContains(t, err, "资源 ID")
+	_, err = Reply.MapRequest(&mmpb.ReplyCommentRequest{ResourceType: song, ResourceId: 1, Content: "x"})
+	require.ErrorContains(t, err, "评论 ID")
+	_, err = Like.MapRequest(&mmpb.LikeCommentRequest{ResourceType: song, ResourceId: 1})
+	require.ErrorContains(t, err, "评论 ID")
+	_, err = Delete.MapRequest(&mmpb.DeleteCommentRequest{ResourceType: song, ResourceId: 1})
+	require.ErrorContains(t, err, "评论 ID")
+}
+
+// 热评 limit 缺省 20(proto 契约);REST 省略 limit 时不能把 0 发给上游。
+func TestHot_DefaultLimit(t *testing.T) {
+	t.Parallel()
+	params, err := Hot.MapRequest(&mmpb.HotCommentsRequest{
+		ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_SONG, ResourceId: 1,
+	})
+	require.NoError(t, err)
+	require.Equal(t, int32(20), params["limit"])
+}

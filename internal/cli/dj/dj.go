@@ -1,12 +1,9 @@
-// Package dj 提供电台(主播电台)命令。
+// Package dj 提供电台(主播电台)命令(issue #33)。
 //
-// issue #33 第一阶段:直连 engine + endpoint,响应是 model 纯 Go 类型、尚未 proto
-// 建模,走不了 kit.RenderExec(它要求 proto.Message),按 recent 命令先例自渲染
-// 双态(WantJSON → JSON,否则表格)。
+// 节目 / 电台字段多,通用表格放不下,人类可读输出自渲染;--json 与其它命令一致(protojson)。
 package dj
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -14,10 +11,11 @@ import (
 
 	"github.com/mattn/go-runewidth"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
+	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/cli/kit"
 	"github.com/VOD-Studio/kite/internal/netease/endpoint/djradio"
-	"github.com/VOD-Studio/kite/internal/netease/model"
 )
 
 // NewCommand 创建 dj 命令组。
@@ -27,26 +25,29 @@ func NewCommand(k *kit.Kit) *cobra.Command {
 		Short: "主播电台相关命令",
 		Args:  cobra.NoArgs,
 	}
-	c.AddCommand(newCateList(k), newPrograms(k), newProgramDetail(k), newSublist(k))
-	// 第一阶段直连 endpoint,尚未 proto 建模(issue #33 第二阶段),统一标「已审视,无 rpc」。
+	c.AddCommand(newCateList(k), newPrograms(k), newProgramDetail(k), newSublist(k), newSubscribe(k))
+	rpcs := map[string][]string{
+		"catelist":       {"DjRadioService/DjCategories"},
+		"programs":       {"DjRadioService/DjPrograms"},
+		"program-detail": {"DjRadioService/DjProgramDetail"},
+		"sublist":        {"DjRadioService/SubscribedDjRadios"},
+		"subscribe":      {"DjRadioService/SubscribeDjRadio"},
+	}
 	for _, sub := range c.Commands() {
-		kit.AnnotateRpcs(sub)
+		if r, ok := rpcs[sub.Name()]; ok {
+			kit.AnnotateRpcs(sub, r...)
+		}
 	}
 	return c
 }
 
-// render 双态输出:WantJSON → JSON(与 protojson 的多行缩进一致);否则人类可读。
-func render[T any](k *kit.Kit, v T, human func(io.Writer, T)) error {
-	if k.WantJSON() {
-		b, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return fmt.Errorf("序列化响应失败: %w", err)
-		}
-		fmt.Fprintln(k.OutWriter(), string(b))
+// render 双态输出:人类可读走 human,其余(--json / 管道)走 kit 的统一 JSON。
+func render[T proto.Message](k *kit.Kit, v T, human func(io.Writer, T)) error {
+	if k.HumanOutput() {
+		human(k.OutWriter(), v)
 		return nil
 	}
-	human(k.OutWriter(), v)
-	return nil
+	return k.Render(v)
 }
 
 // fmtDurationMs 毫秒 → m:ss(≥1h 用 h:mm:ss)。
@@ -82,7 +83,7 @@ func fmtCount(n int64) string {
 }
 
 // anchorName 取主播昵称,空主播回退 "-"。
-func anchorName(a *model.DjAnchor) string {
+func anchorName(a *mmpb.DjAnchor) string {
 	if a == nil {
 		return "-"
 	}
@@ -100,17 +101,17 @@ func newCateList(k *kit.Kit) *cobra.Command {
 		Short: "电台分类列表",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			resp, err := kit.Exec(k, k.CookieCtx(), djradio.CateList, &djradio.CateListRequest{})
+			resp, err := kit.Exec(k, k.CookieCtx(), djradio.Categories, &mmpb.DjCategoriesRequest{})
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, v *model.DjCategoryList) {
+			return render(k, resp, func(w io.Writer, v *mmpb.DjCategoriesResponse) {
 				if len(v.Categories) == 0 {
 					fmt.Fprintln(w, "无分类")
 					return
 				}
 				for _, c := range v.Categories {
-					writeRow(w, fmt.Sprintf("%-6d", c.ID), c.Name)
+					writeRow(w, fmt.Sprintf("%-6d", c.Id), c.Name)
 				}
 			})
 		},
@@ -131,24 +132,24 @@ func newPrograms(k *kit.Kit) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			req := &djradio.ProgramsRequest{
-				RadioID: rid, Limit: int32(limit), Offset: int32(offset), Asc: asc,
+			req := &mmpb.DjProgramsRequest{
+				RadioId: rid, Limit: int32(limit), Offset: int32(offset), Asc: asc,
 			}
 			resp, err := kit.Exec(k, k.CookieCtx(), djradio.Programs, req)
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, v *model.DjProgramPage) {
+			return render(k, resp, func(w io.Writer, v *mmpb.DjProgramsResponse) {
 				if len(v.Programs) == 0 {
 					fmt.Fprintln(w, "该电台无节目")
 					return
 				}
-				fmt.Fprintf(w, "共 %d 期(本页 %d,%s)\n\n", v.Count, len(v.Programs), pageState(v.More))
+				fmt.Fprintf(w, "共 %d 期(本页 %d,%s)\n\n", v.Total, len(v.Programs), pageState(v.HasMore))
 				writeRow(w, "期数", padRight("ID", 12), padRight("节目", 30), padRight("时长", 7), padRight("播放", 9), "主播")
 				for _, p := range v.Programs {
 					writeRow(w,
 						fmt.Sprintf("%-4d", p.SerialNum),
-						padRight(fmt.Sprintf("%d", p.ID), 12),
+						padRight(fmt.Sprintf("%d", p.Id), 12),
 						padRight(truncate(p.Name, 28), 30),
 						padRight(fmtDurationMs(p.DurationMs), 7),
 						padRight(fmtCount(p.ListenerCount), 9),
@@ -175,12 +176,13 @@ func newProgramDetail(k *kit.Kit) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := kit.Exec(k, k.CookieCtx(), djradio.ProgramDetail, &djradio.ProgramDetailRequest{ProgramID: pid})
+			resp, err := kit.Exec(k, k.CookieCtx(), djradio.ProgramDetail, &mmpb.DjProgramDetailRequest{ProgramId: pid})
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, p *model.DjProgram) {
-				fmt.Fprintf(w, "id: %d\n", p.ID)
+			return render(k, resp, func(w io.Writer, v *mmpb.DjProgramDetailResponse) {
+				p := v.GetProgram()
+				fmt.Fprintf(w, "id: %d\n", p.Id)
 				fmt.Fprintf(w, "name: %s\n", p.Name)
 				fmt.Fprintf(w, "serialNum: %d\n", p.SerialNum)
 				fmt.Fprintf(w, "duration: %s\n", fmtDurationMs(p.DurationMs))
@@ -188,10 +190,10 @@ func newProgramDetail(k *kit.Kit) *cobra.Command {
 				fmt.Fprintf(w, "listenerCount: %s\n", fmtCount(p.ListenerCount))
 				fmt.Fprintf(w, "likedCount: %s\n", fmtCount(p.LikedCount))
 				fmt.Fprintf(w, "commentCount: %s\n", fmtCount(p.CommentCount))
-				fmt.Fprintf(w, "mainTrackId: %d\n", p.MainTrackID)
+				fmt.Fprintf(w, "mainTrackId: %d\n", p.MainTrackId)
 				fmt.Fprintf(w, "dj: %s\n", anchorName(p.Anchor))
 				if p.Radio != nil {
-					fmt.Fprintf(w, "radio: %d %s(%s/%s)\n", p.Radio.ID, p.Radio.Name, p.Radio.Category, p.Radio.SecondCategory)
+					fmt.Fprintf(w, "radio: %d %s(%s/%s)\n", p.Radio.Id, p.Radio.Name, p.Radio.Category, p.Radio.SecondCategory)
 				}
 				if p.Description != "" {
 					fmt.Fprintf(w, "description:\n  %s\n", strings.ReplaceAll(p.Description, "\n", "\n  "))
@@ -214,25 +216,25 @@ func newSublist(k *kit.Kit) *cobra.Command {
 			if err := k.RequireLogin(); err != nil {
 				return err
 			}
-			req := &djradio.SubscribedRequest{Limit: int32(limit), Offset: int32(offset)}
+			req := &mmpb.SubscribedDjRadiosRequest{Limit: int32(limit), Offset: int32(offset)}
 			resp, err := kit.Exec(k, k.CookieCtx(), djradio.Subscribed, req)
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, v *model.DjSubscribedPage) {
-				if len(v.DjRadios) == 0 {
+			return render(k, resp, func(w io.Writer, v *mmpb.SubscribedDjRadiosResponse) {
+				if len(v.Radios) == 0 {
 					fmt.Fprintln(w, "未订阅任何电台")
 					return
 				}
-				fmt.Fprintf(w, "共 %d 个(本页 %d,%s)\n\n", v.Count, len(v.DjRadios), pageState(v.More))
+				fmt.Fprintf(w, "共 %d 个(本页 %d,%s)\n\n", v.Total, len(v.Radios), pageState(v.HasMore))
 				writeRow(w, padRight("ID", 12), padRight("电台", 26), padRight("分类", 12), padRight("订阅", 9), padRight("节目", 7), "主播")
-				for _, r := range v.DjRadios {
+				for _, r := range v.Radios {
 					cat := r.Category
 					if r.SecondCategory != "" {
 						cat = cat + "/" + r.SecondCategory
 					}
 					writeRow(w,
-						padRight(fmt.Sprintf("%d", r.ID), 12),
+						padRight(fmt.Sprintf("%d", r.Id), 12),
 						padRight(truncate(r.Name, 24), 26),
 						padRight(truncate(cat, 10), 12),
 						padRight(fmtCount(r.SubCount), 9),
@@ -245,6 +247,23 @@ func newSublist(k *kit.Kit) *cobra.Command {
 	c.Flags().IntVar(&limit, "limit", 30, "每页数量")
 	c.Flags().IntVar(&offset, "offset", 0, "偏移量")
 	return c
+}
+
+func newSubscribe(k *kit.Kit) *cobra.Command {
+	var unsubscribe bool
+	return kit.WriteCmd(k, "subscribe", "订阅/退订电台(写操作,登录态)", "电台 ID", "", djradio.Subscribe,
+		func(req *mmpb.SubscribeDjRadioRequest) string {
+			if !req.GetSubscribe() {
+				return fmt.Sprintf("退订电台 %d", req.GetRadioId())
+			}
+			return fmt.Sprintf("订阅电台 %d", req.GetRadioId())
+		},
+		func(id int64) *mmpb.SubscribeDjRadioRequest {
+			return &mmpb.SubscribeDjRadioRequest{RadioId: id, Subscribe: !unsubscribe}
+		},
+		func(c *cobra.Command) {
+			c.Flags().BoolVar(&unsubscribe, "unsubscribe", false, "退订(默认订阅)")
+		})
 }
 
 // pageState 翻页状态提示。

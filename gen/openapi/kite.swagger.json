@@ -22,8 +22,20 @@
       "description": "AuthService 提供登录认证能力。"
     },
     {
+      "name": "CommentService",
+      "description": "CommentService 提供评论的查询与写操作。"
+    },
+    {
+      "name": "DjRadioService",
+      "description": "DjRadioService 提供主播电台的查询与订阅。"
+    },
+    {
       "name": "FMService",
       "description": "FMService 提供私人电台能力（需登录态）。"
+    },
+    {
+      "name": "MvService",
+      "description": "MvService 提供 MV 的查询。"
     },
     {
       "name": "SearchService",
@@ -36,6 +48,10 @@
     {
       "name": "RecommendService",
       "description": "RecommendService 提供推荐能力（需登录态）。"
+    },
+    {
+      "name": "ToplistService",
+      "description": "ToplistService 提供官方榜单的查询。"
     },
     {
       "name": "UserService",
@@ -986,6 +1002,526 @@
         ]
       }
     },
+    "/api/v1/comments": {
+      "get": {
+        "summary": "CommentList 分页获取评论列表(可选登录:带凭据时 liked 反映该账号的点赞状态)。",
+        "operationId": "CommentService_CommentList",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CommentListResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "resourceType",
+            "description": "资源类型(必填)。\n\n - COMMENT_RESOURCE_TYPE_UNSPECIFIED: 未指定(上游不接受,endpoint 层报错)。\n - COMMENT_RESOURCE_TYPE_SONG: 歌曲(R_SO_4_)。\n - COMMENT_RESOURCE_TYPE_MV: MV(R_MV_5_)。\n - COMMENT_RESOURCE_TYPE_PLAYLIST: 歌单(A_PL_0_)。\n - COMMENT_RESOURCE_TYPE_ALBUM: 专辑(R_AL_3_)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "COMMENT_RESOURCE_TYPE_UNSPECIFIED",
+              "COMMENT_RESOURCE_TYPE_SONG",
+              "COMMENT_RESOURCE_TYPE_MV",
+              "COMMENT_RESOURCE_TYPE_PLAYLIST",
+              "COMMENT_RESOURCE_TYPE_ALBUM"
+            ],
+            "default": "COMMENT_RESOURCE_TYPE_UNSPECIFIED"
+          },
+          {
+            "name": "resourceId",
+            "description": "资源 ID(必填)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "sort",
+            "description": "排序方式,默认按推荐。\n\n - COMMENT_SORT_TYPE_UNSPECIFIED: 未指定,按推荐处理。\n - COMMENT_SORT_TYPE_RECOMMEND: 按推荐(上游 99)。\n - COMMENT_SORT_TYPE_HOT: 按热度(上游 2)。\n - COMMENT_SORT_TYPE_TIME: 按时间(上游 3;翻页用 cursor,见 CommentListRequest.cursor)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "COMMENT_SORT_TYPE_UNSPECIFIED",
+              "COMMENT_SORT_TYPE_RECOMMEND",
+              "COMMENT_SORT_TYPE_HOT",
+              "COMMENT_SORT_TYPE_TIME"
+            ],
+            "default": "COMMENT_SORT_TYPE_UNSPECIFIED"
+          },
+          {
+            "name": "pageNo",
+            "description": "页码,1 起(默认 1)。按推荐/热度时上游以页码换算 cursor;\n按时间时上游只认 cursor,page_no 仅第 1 页有效。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "pageSize",
+            "description": "每页数量(默认 20)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "cursor",
+            "description": "按时间排序的翻页游标(上一页响应的 cursor);其余排序忽略。",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      },
+      "post": {
+        "summary": "AddComment 发表评论(写操作,需登录态)。",
+        "operationId": "CommentService_AddComment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1AddCommentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1AddCommentRequest"
+            }
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      }
+    },
+    "/api/v1/comments/hot": {
+      "get": {
+        "summary": "HotComments 分页获取热门评论(可选登录,同 CommentList)。",
+        "operationId": "CommentService_HotComments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HotCommentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "resourceType",
+            "description": "资源类型(必填)。\n\n - COMMENT_RESOURCE_TYPE_UNSPECIFIED: 未指定(上游不接受,endpoint 层报错)。\n - COMMENT_RESOURCE_TYPE_SONG: 歌曲(R_SO_4_)。\n - COMMENT_RESOURCE_TYPE_MV: MV(R_MV_5_)。\n - COMMENT_RESOURCE_TYPE_PLAYLIST: 歌单(A_PL_0_)。\n - COMMENT_RESOURCE_TYPE_ALBUM: 专辑(R_AL_3_)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "COMMENT_RESOURCE_TYPE_UNSPECIFIED",
+              "COMMENT_RESOURCE_TYPE_SONG",
+              "COMMENT_RESOURCE_TYPE_MV",
+              "COMMENT_RESOURCE_TYPE_PLAYLIST",
+              "COMMENT_RESOURCE_TYPE_ALBUM"
+            ],
+            "default": "COMMENT_RESOURCE_TYPE_UNSPECIFIED"
+          },
+          {
+            "name": "resourceId",
+            "description": "资源 ID(必填)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "limit",
+            "description": "返回数量(默认 20)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "offset",
+            "description": "偏移量(默认 0)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "beforeTime",
+            "description": "取该毫秒时间之前的热评(翻页续传,默认 0)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      }
+    },
+    "/api/v1/comments/{commentId}": {
+      "delete": {
+        "summary": "DeleteComment 删除自己的评论(写操作,需登录态)。",
+        "operationId": "CommentService_DeleteComment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DeleteCommentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "commentId",
+            "description": "评论 ID(必填)。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "resourceType",
+            "description": "资源类型(必填)。\n\n - COMMENT_RESOURCE_TYPE_UNSPECIFIED: 未指定(上游不接受,endpoint 层报错)。\n - COMMENT_RESOURCE_TYPE_SONG: 歌曲(R_SO_4_)。\n - COMMENT_RESOURCE_TYPE_MV: MV(R_MV_5_)。\n - COMMENT_RESOURCE_TYPE_PLAYLIST: 歌单(A_PL_0_)。\n - COMMENT_RESOURCE_TYPE_ALBUM: 专辑(R_AL_3_)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "COMMENT_RESOURCE_TYPE_UNSPECIFIED",
+              "COMMENT_RESOURCE_TYPE_SONG",
+              "COMMENT_RESOURCE_TYPE_MV",
+              "COMMENT_RESOURCE_TYPE_PLAYLIST",
+              "COMMENT_RESOURCE_TYPE_ALBUM"
+            ],
+            "default": "COMMENT_RESOURCE_TYPE_UNSPECIFIED"
+          },
+          {
+            "name": "resourceId",
+            "description": "资源 ID(必填)。",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      }
+    },
+    "/api/v1/comments/{commentId}/like": {
+      "post": {
+        "summary": "LikeComment 点赞 / 取消点赞评论(写操作,需登录态)。",
+        "operationId": "CommentService_LikeComment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1LikeCommentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "commentId",
+            "description": "评论 ID(必填)。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/CommentServiceLikeCommentBody"
+            }
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      }
+    },
+    "/api/v1/comments/{commentId}/replies": {
+      "post": {
+        "summary": "ReplyComment 回复一条评论(写操作,需登录态)。",
+        "operationId": "CommentService_ReplyComment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ReplyCommentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "commentId",
+            "description": "被回复的评论 ID(必填)。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/CommentServiceReplyCommentBody"
+            }
+          }
+        ],
+        "tags": [
+          "CommentService"
+        ]
+      }
+    },
+    "/api/v1/djradios/categories": {
+      "get": {
+        "summary": "DjCategories 获取电台分类列表。",
+        "operationId": "DjRadioService_DjCategories",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DjCategoriesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "DjRadioService"
+        ]
+      }
+    },
+    "/api/v1/djradios/programs/{programId}": {
+      "get": {
+        "summary": "DjProgramDetail 获取一期节目的详情。",
+        "operationId": "DjRadioService_DjProgramDetail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DjProgramDetailResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "programId",
+            "description": "节目 ID。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "DjRadioService"
+        ]
+      }
+    },
+    "/api/v1/djradios/subscribed": {
+      "get": {
+        "summary": "SubscribedDjRadios 分页获取当前账号订阅的电台(需登录态)。",
+        "operationId": "DjRadioService_SubscribedDjRadios",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1SubscribedDjRadiosResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "description": "每页数量(\u003c=0 时按 30)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "offset",
+            "description": "偏移量。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "DjRadioService"
+        ]
+      }
+    },
+    "/api/v1/djradios/{radioId}/programs": {
+      "get": {
+        "summary": "DjPrograms 分页获取一个电台的节目列表。",
+        "operationId": "DjRadioService_DjPrograms",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DjProgramsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "radioId",
+            "description": "电台 ID。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "limit",
+            "description": "每页数量(\u003c=0 时按 30)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "offset",
+            "description": "偏移量。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "asc",
+            "description": "true 按上架时间升序;默认降序,最新在前。",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "DjRadioService"
+        ]
+      }
+    },
+    "/api/v1/djradios/{radioId}/subscribe": {
+      "post": {
+        "summary": "SubscribeDjRadio 订阅 / 退订电台(写操作,需登录态)。",
+        "operationId": "DjRadioService_SubscribeDjRadio",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1SubscribeDjRadioResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "radioId",
+            "description": "电台 ID。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DjRadioServiceSubscribeDjRadioBody"
+            }
+          }
+        ],
+        "tags": [
+          "DjRadioService"
+        ]
+      }
+    },
     "/api/v1/fm": {
       "get": {
         "summary": "GetPersonalFM 获取私人 FM 歌曲（需登录）。",
@@ -1006,6 +1542,136 @@
         },
         "tags": [
           "FMService"
+        ]
+      }
+    },
+    "/api/v1/mvs/subscribed": {
+      "get": {
+        "summary": "SubscribedMvs 获取当前账号收藏的 MV(需登录态)。",
+        "operationId": "MvService_SubscribedMvs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1SubscribedMvsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "description": "每页数量(\u003c=0 时按上游默认 25)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "offset",
+            "description": "偏移量。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "MvService"
+        ]
+      }
+    },
+    "/api/v1/mvs/top": {
+      "get": {
+        "summary": "TopMvs 获取 MV 排行榜(恒返回全榜)。",
+        "operationId": "MvService_TopMvs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1TopMvsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "MvService"
+        ]
+      }
+    },
+    "/api/v1/mvs/{mvId}": {
+      "get": {
+        "summary": "GetMv 获取 MV 详情,含多清晰度播放地址(带签名、有时效,不要长期保存)。",
+        "operationId": "MvService_GetMv",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetMvResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "mvId",
+            "description": "MV ID。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "MvService"
+        ]
+      }
+    },
+    "/api/v1/mvs/{mvId}/similar": {
+      "get": {
+        "summary": "SimilarMvs 获取相关 MV。",
+        "operationId": "MvService_SimilarMvs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1SimilarMvsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "mvId",
+            "description": "MV ID。",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "MvService"
         ]
       }
     },
@@ -2519,6 +3185,52 @@
         ]
       }
     },
+    "/api/v1/toplists": {
+      "get": {
+        "summary": "Toplists 获取全部官方榜单(不含歌曲概要)。",
+        "operationId": "ToplistService_Toplists",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ToplistsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "ToplistService"
+        ]
+      }
+    },
+    "/api/v1/toplists/detail": {
+      "get": {
+        "summary": "ToplistDetail 获取全部官方榜单,四个主榜各带前三歌曲概要。",
+        "operationId": "ToplistService_ToplistDetail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ToplistDetailResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "ToplistService"
+        ]
+      }
+    },
     "/api/v1/user/account": {
       "get": {
         "summary": "Account 获取当前登录账号信息（需登录态）。",
@@ -3020,6 +3732,54 @@
       "type": "object",
       "title": "ArtistSubscribe 请求。"
     },
+    "CommentServiceLikeCommentBody": {
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "$ref": "#/definitions/v1CommentResourceType",
+          "title": "资源类型(必填)。"
+        },
+        "resourceId": {
+          "type": "string",
+          "format": "int64",
+          "title": "资源 ID(必填)。"
+        },
+        "like": {
+          "type": "boolean",
+          "title": "true 点赞 / false 取消点赞。"
+        }
+      },
+      "title": "LikeComment 请求(上游 /weapi/v1/comment/like 与 /unlike)。"
+    },
+    "CommentServiceReplyCommentBody": {
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "$ref": "#/definitions/v1CommentResourceType",
+          "title": "资源类型(必填)。"
+        },
+        "resourceId": {
+          "type": "string",
+          "format": "int64",
+          "title": "资源 ID(必填)。"
+        },
+        "content": {
+          "type": "string",
+          "title": "回复内容(必填)。"
+        }
+      },
+      "title": "ReplyComment 请求(上游 /weapi/resource/comments/reply)。"
+    },
+    "DjRadioServiceSubscribeDjRadioBody": {
+      "type": "object",
+      "properties": {
+        "subscribe": {
+          "type": "boolean",
+          "title": "true 订阅 / false 退订。"
+        }
+      },
+      "title": "SubscribeDjRadio 请求。"
+    },
     "PlaylistServiceSubscribeBody": {
       "type": "object",
       "title": "Subscribe 请求。"
@@ -3174,6 +3934,36 @@
         }
       },
       "title": "Account 响应。"
+    },
+    "v1AddCommentRequest": {
+      "type": "object",
+      "properties": {
+        "resourceType": {
+          "$ref": "#/definitions/v1CommentResourceType",
+          "title": "资源类型(必填)。"
+        },
+        "resourceId": {
+          "type": "string",
+          "format": "int64",
+          "title": "资源 ID(必填)。"
+        },
+        "content": {
+          "type": "string",
+          "title": "评论内容(必填)。"
+        }
+      },
+      "title": "AddComment 请求(上游 /weapi/resource/comments/add)。"
+    },
+    "v1AddCommentResponse": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "format": "int64",
+          "title": "新评论 ID。登录态下的上游回填形状尚未用真实账号核对,拿不到时为 0;\n操作是否成功以调用不报错为准。"
+        }
+      },
+      "title": "AddComment 响应。"
     },
     "v1Album": {
       "type": "object",
@@ -3376,6 +4166,25 @@
       },
       "title": "ArtistSubscribe 响应。"
     },
+    "v1BeRepliedComment": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "format": "int64",
+          "title": "被回复的评论 ID。"
+        },
+        "content": {
+          "type": "string",
+          "title": "被回复内容。"
+        },
+        "user": {
+          "$ref": "#/definitions/v1CommentUser",
+          "title": "被回复评论的作者。"
+        }
+      },
+      "title": "被回复评论的引用(楼层引用,非全量楼中楼)。"
+    },
     "v1BrowseHotResponse": {
       "type": "object",
       "properties": {
@@ -3471,6 +4280,132 @@
       },
       "title": "ChorusTime 响应。"
     },
+    "v1Comment": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "format": "int64",
+          "title": "评论 ID。"
+        },
+        "content": {
+          "type": "string",
+          "title": "内容。"
+        },
+        "time": {
+          "type": "string",
+          "format": "int64",
+          "title": "发布时间(毫秒时间戳)。"
+        },
+        "timeStr": {
+          "type": "string",
+          "title": "上游格式化的发布日期(如 2014-10-20)。"
+        },
+        "likedCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "点赞数。"
+        },
+        "liked": {
+          "type": "boolean",
+          "title": "当前调用方是否已赞(per-user,匿名调用恒 false)。"
+        },
+        "replyCount": {
+          "type": "integer",
+          "format": "int32",
+          "title": "回复数(评论列表接口返回;热门评论接口无此字段,为 0)。"
+        },
+        "user": {
+          "$ref": "#/definitions/v1CommentUser",
+          "title": "作者。"
+        },
+        "beReplied": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1BeRepliedComment"
+          },
+          "title": "楼层引用(无回复时为空)。"
+        }
+      },
+      "title": "一条评论。"
+    },
+    "v1CommentListResponse": {
+      "type": "object",
+      "properties": {
+        "comments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Comment"
+          },
+          "title": "当前页评论。"
+        },
+        "totalCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "评论总数。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        },
+        "cursor": {
+          "type": "string",
+          "title": "翻页游标(按时间排序时传回下一页请求)。"
+        }
+      },
+      "title": "CommentList 响应。"
+    },
+    "v1CommentResourceType": {
+      "type": "string",
+      "enum": [
+        "COMMENT_RESOURCE_TYPE_UNSPECIFIED",
+        "COMMENT_RESOURCE_TYPE_SONG",
+        "COMMENT_RESOURCE_TYPE_MV",
+        "COMMENT_RESOURCE_TYPE_PLAYLIST",
+        "COMMENT_RESOURCE_TYPE_ALBUM"
+      ],
+      "default": "COMMENT_RESOURCE_TYPE_UNSPECIFIED",
+      "description": "- COMMENT_RESOURCE_TYPE_UNSPECIFIED: 未指定(上游不接受,endpoint 层报错)。\n - COMMENT_RESOURCE_TYPE_SONG: 歌曲(R_SO_4_)。\n - COMMENT_RESOURCE_TYPE_MV: MV(R_MV_5_)。\n - COMMENT_RESOURCE_TYPE_PLAYLIST: 歌单(A_PL_0_)。\n - COMMENT_RESOURCE_TYPE_ALBUM: 专辑(R_AL_3_)。",
+      "title": "评论资源类型(上游以 threadId 前缀区分:歌曲 R_SO_4_、MV R_MV_5_、\n歌单 A_PL_0_、专辑 R_AL_3_)。"
+    },
+    "v1CommentSortType": {
+      "type": "string",
+      "enum": [
+        "COMMENT_SORT_TYPE_UNSPECIFIED",
+        "COMMENT_SORT_TYPE_RECOMMEND",
+        "COMMENT_SORT_TYPE_HOT",
+        "COMMENT_SORT_TYPE_TIME"
+      ],
+      "default": "COMMENT_SORT_TYPE_UNSPECIFIED",
+      "description": "- COMMENT_SORT_TYPE_UNSPECIFIED: 未指定,按推荐处理。\n - COMMENT_SORT_TYPE_RECOMMEND: 按推荐(上游 99)。\n - COMMENT_SORT_TYPE_HOT: 按热度(上游 2)。\n - COMMENT_SORT_TYPE_TIME: 按时间(上游 3;翻页用 cursor,见 CommentListRequest.cursor)。",
+      "title": "评论排序方式(上游 sortType:99 推荐 / 2 热度 / 3 时间)。"
+    },
+    "v1CommentUser": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "format": "int64",
+          "title": "用户 ID。"
+        },
+        "nickname": {
+          "type": "string",
+          "title": "昵称。"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "title": "头像 URL。"
+        },
+        "vipType": {
+          "type": "integer",
+          "format": "int32",
+          "title": "VIP 类型(0 普通)。"
+        }
+      },
+      "title": "评论作者(精简档案)。"
+    },
     "v1CreateRequest": {
       "type": "object",
       "properties": {
@@ -3534,6 +4469,10 @@
       },
       "title": "DefaultKeyword 响应。"
     },
+    "v1DeleteCommentResponse": {
+      "type": "object",
+      "title": "DeleteComment 响应(上游响应仅 code,操作成功以调用不报错为准)。"
+    },
     "v1DeleteResponse": {
       "type": "object",
       "title": "Delete 响应（无数据，成功即可）。"
@@ -3572,6 +4511,212 @@
     "v1DisallowRecommendResponse": {
       "type": "object",
       "title": "DisallowRecommend 响应（仅表示操作受理，无额外字段）。"
+    },
+    "v1DjAnchor": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "format": "int64",
+          "title": "用户 ID。"
+        },
+        "nickname": {
+          "type": "string",
+          "title": "昵称。"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "title": "头像 URL。"
+        }
+      },
+      "title": "DjAnchor 是主播的公开身份摘要。"
+    },
+    "v1DjCategoriesResponse": {
+      "type": "object",
+      "properties": {
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1DjCategory"
+          },
+          "title": "全部分类。"
+        }
+      },
+      "title": "DjCategories 响应。"
+    },
+    "v1DjCategory": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "title": "分类 ID。"
+        },
+        "name": {
+          "type": "string",
+          "title": "分类名(如「情感」)。"
+        }
+      },
+      "title": "DjCategory 是一个电台分类。"
+    },
+    "v1DjProgram": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "title": "节目 ID。"
+        },
+        "name": {
+          "type": "string",
+          "title": "节目名。"
+        },
+        "coverUrl": {
+          "type": "string",
+          "title": "封面 URL。"
+        },
+        "description": {
+          "type": "string",
+          "title": "节目描述。"
+        },
+        "durationMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "时长(毫秒)。"
+        },
+        "serialNum": {
+          "type": "string",
+          "format": "int64",
+          "title": "期数。"
+        },
+        "createTimeMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "上架时间(毫秒时间戳)。"
+        },
+        "listenerCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "播放数。"
+        },
+        "likedCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "点赞数。"
+        },
+        "shareCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "分享数。"
+        },
+        "commentCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "评论数。"
+        },
+        "mainTrackId": {
+          "type": "string",
+          "format": "int64",
+          "title": "节目音频对应的歌曲 ID(取播放地址用)。"
+        },
+        "radio": {
+          "$ref": "#/definitions/v1DjRadio",
+          "title": "所属电台。"
+        },
+        "anchor": {
+          "$ref": "#/definitions/v1DjAnchor",
+          "title": "主播。"
+        }
+      },
+      "title": "DjProgram 是一期电台节目。"
+    },
+    "v1DjProgramDetailResponse": {
+      "type": "object",
+      "properties": {
+        "program": {
+          "$ref": "#/definitions/v1DjProgram",
+          "title": "节目详情(含所属电台)。"
+        }
+      },
+      "title": "DjProgramDetail 响应。"
+    },
+    "v1DjProgramsResponse": {
+      "type": "object",
+      "properties": {
+        "programs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1DjProgram"
+          },
+          "title": "本页节目。"
+        },
+        "total": {
+          "type": "string",
+          "format": "int64",
+          "title": "节目总数。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        }
+      },
+      "title": "DjPrograms 响应。"
+    },
+    "v1DjRadio": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "title": "电台 ID。"
+        },
+        "name": {
+          "type": "string",
+          "title": "电台名。"
+        },
+        "coverUrl": {
+          "type": "string",
+          "title": "封面 URL。"
+        },
+        "description": {
+          "type": "string",
+          "title": "简介。"
+        },
+        "category": {
+          "type": "string",
+          "title": "一级分类名。"
+        },
+        "secondCategory": {
+          "type": "string",
+          "title": "二级分类名。"
+        },
+        "subCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "订阅数。"
+        },
+        "programCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "节目数。"
+        },
+        "playCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "播放数。"
+        },
+        "subscribed": {
+          "type": "boolean",
+          "title": "当前账号是否已订阅(匿名读取恒为 false)。"
+        },
+        "anchor": {
+          "$ref": "#/definitions/v1DjAnchor",
+          "title": "主播(节目内嵌的电台上游可能不返回)。"
+        }
+      },
+      "title": "DjRadio 是电台摘要。"
     },
     "v1DynamicCoverResponse": {
       "type": "object",
@@ -3725,6 +4870,16 @@
       },
       "title": "GetLyric 响应。"
     },
+    "v1GetMvResponse": {
+      "type": "object",
+      "properties": {
+        "mv": {
+          "$ref": "#/definitions/v1Mv",
+          "title": "MV 详情(含多清晰度播放地址)。"
+        }
+      },
+      "title": "GetMv 响应。"
+    },
     "v1GetPersonalFMResponse": {
       "type": "object",
       "properties": {
@@ -3826,6 +4981,37 @@
       },
       "title": "HighQualityTags 响应。"
     },
+    "v1HotCommentsResponse": {
+      "type": "object",
+      "properties": {
+        "hotComments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Comment"
+          },
+          "title": "热门评论。"
+        },
+        "topComments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Comment"
+          },
+          "title": "置顶评论(通常为空)。"
+        },
+        "total": {
+          "type": "string",
+          "format": "int64",
+          "title": "热评总数。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        }
+      },
+      "title": "HotComments 响应。"
+    },
     "v1HotDetailResponse": {
       "type": "object",
       "properties": {
@@ -3892,6 +5078,16 @@
         }
       },
       "title": "Level 响应。"
+    },
+    "v1LikeCommentResponse": {
+      "type": "object",
+      "properties": {
+        "liked": {
+          "type": "boolean",
+          "title": "操作后的点赞状态(回填请求值,上游响应仅 code)。"
+        }
+      },
+      "title": "LikeComment 响应。"
     },
     "v1LikeCountResponse": {
       "type": "object",
@@ -3998,6 +5194,108 @@
         }
       },
       "title": "歌词信息。"
+    },
+    "v1Mv": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "title": "MV ID。"
+        },
+        "name": {
+          "type": "string",
+          "title": "MV 名。"
+        },
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Artist"
+          },
+          "title": "歌手列表。"
+        },
+        "artistName": {
+          "type": "string",
+          "title": "主歌手名(上游冗余字段;artists 为空时兜底)。"
+        },
+        "coverUrl": {
+          "type": "string",
+          "title": "封面 URL。"
+        },
+        "playCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "播放数。"
+        },
+        "durationMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "时长毫秒(排行榜条目上游恒为 0:时长在视频档位上,顶层不返回)。"
+        },
+        "publishTime": {
+          "type": "string",
+          "title": "发行日期 YYYY-MM-DD(详情 / 排行榜返回,相关 MV 列表为空)。"
+        },
+        "briefDesc": {
+          "type": "string",
+          "title": "简介(仅详情)。"
+        },
+        "subCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "收藏数(仅详情)。"
+        },
+        "shareCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "分享数(仅详情)。"
+        },
+        "likeCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "点赞数(仅详情)。"
+        },
+        "commentCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "评论数(仅详情)。"
+        },
+        "urls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1MvUrl"
+          },
+          "title": "多清晰度播放地址(仅详情;brs,完整带签名 URL,有时效)。"
+        },
+        "lastRank": {
+          "type": "integer",
+          "format": "int32",
+          "title": "上期排名(仅排行榜;0 表示新入榜)。"
+        },
+        "score": {
+          "type": "integer",
+          "format": "int32",
+          "title": "排行分(仅排行榜)。"
+        }
+      },
+      "title": "Mv 是一个 MV。列表类接口(排行 / 相关 / 收藏)只填摘要字段,\n统计与播放地址仅详情接口返回。"
+    },
+    "v1MvUrl": {
+      "type": "object",
+      "properties": {
+        "resolution": {
+          "type": "integer",
+          "format": "int32",
+          "title": "垂直分辨率(240 / 480 / 720 / 1080)。"
+        },
+        "url": {
+          "type": "string",
+          "title": "播放地址(详情接口为完整带签名 URL)。"
+        }
+      },
+      "title": "MvUrl 是一个清晰度的 MV 播放地址。"
     },
     "v1NewAlbumShelfResponse": {
       "type": "object",
@@ -4238,6 +5536,17 @@
       },
       "title": "RelatedPlaylistRecommend 响应。"
     },
+    "v1ReplyCommentResponse": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "type": "string",
+          "format": "int64",
+          "title": "新回复 ID(说明同 AddCommentResponse.comment_id)。"
+        }
+      },
+      "title": "ReplyComment 响应。"
+    },
     "v1SearchMV": {
       "type": "object",
       "properties": {
@@ -4431,6 +5740,20 @@
         }
       },
       "title": "登录会话凭证。启用托管存储的登录返回 account_id，不暴露 cookie。"
+    },
+    "v1SimilarMvsResponse": {
+      "type": "object",
+      "properties": {
+        "mvs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Mv"
+          },
+          "title": "相关 MV 列表。"
+        }
+      },
+      "title": "SimilarMvs 响应。"
     },
     "v1SimilarPlaylistsResponse": {
       "type": "object",
@@ -4653,6 +5976,16 @@
       },
       "title": "SubscribeAlbum 响应。"
     },
+    "v1SubscribeDjRadioResponse": {
+      "type": "object",
+      "properties": {
+        "subscribed": {
+          "type": "boolean",
+          "title": "操作后的订阅状态(回填请求值,上游响应仅 code)。"
+        }
+      },
+      "title": "SubscribeDjRadio 响应。"
+    },
     "v1SubscribeResponse": {
       "type": "object",
       "properties": {
@@ -4681,6 +6014,47 @@
         }
       },
       "title": "SubscribedAlbums 响应。"
+    },
+    "v1SubscribedDjRadiosResponse": {
+      "type": "object",
+      "properties": {
+        "radios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1DjRadio"
+          },
+          "title": "本页电台。"
+        },
+        "total": {
+          "type": "string",
+          "format": "int64",
+          "title": "订阅总数。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        }
+      },
+      "title": "SubscribedDjRadios 响应。"
+    },
+    "v1SubscribedMvsResponse": {
+      "type": "object",
+      "properties": {
+        "mvs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Mv"
+          },
+          "title": "收藏的 MV 列表。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        }
+      },
+      "title": "SubscribedMvs 响应。"
     },
     "v1SubscribersResponse": {
       "type": "object",
@@ -4749,6 +6123,29 @@
       },
       "title": "TopArtists 响应。"
     },
+    "v1TopMvsResponse": {
+      "type": "object",
+      "properties": {
+        "mvs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Mv"
+          },
+          "title": "榜单条目(实测全榜 50 条)。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有更多。"
+        },
+        "updateTimeMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "榜单更新时间(毫秒时间戳)。"
+        }
+      },
+      "title": "TopMvs 响应。"
+    },
     "v1TopSongsResponse": {
       "type": "object",
       "properties": {
@@ -4762,6 +6159,93 @@
         }
       },
       "title": "TopSongs 响应。"
+    },
+    "v1Toplist": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "title": "榜单 ID(即歌单 ID)。"
+        },
+        "name": {
+          "type": "string",
+          "title": "榜单名(如「飙升榜」)。"
+        },
+        "coverUrl": {
+          "type": "string",
+          "title": "封面 URL。"
+        },
+        "updateFrequency": {
+          "type": "string",
+          "title": "更新周期(如「每天更新」)。"
+        },
+        "description": {
+          "type": "string",
+          "title": "榜单描述。"
+        },
+        "playCount": {
+          "type": "string",
+          "format": "int64",
+          "title": "播放数。"
+        },
+        "trackCount": {
+          "type": "integer",
+          "format": "int32",
+          "title": "歌曲总数。"
+        },
+        "previewTracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ToplistPreviewTrack"
+          },
+          "title": "前三歌曲概要(仅榜单详情接口的四个主榜返回,列表接口为空)。"
+        }
+      },
+      "title": "Toplist 是一个官方榜单。"
+    },
+    "v1ToplistDetailResponse": {
+      "type": "object",
+      "properties": {
+        "toplists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Toplist"
+          },
+          "title": "全部官方榜单(四个主榜含前三歌曲概要)。"
+        }
+      },
+      "title": "ToplistDetail 响应。"
+    },
+    "v1ToplistPreviewTrack": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "歌曲名。"
+        },
+        "artists": {
+          "type": "string",
+          "title": "歌手名串(原样,不拆分)。"
+        }
+      },
+      "title": "ToplistPreviewTrack 是榜单详情接口返回的前三歌曲概要。\n上游只给歌名与歌手名串两个字符串;歌手名串里的「/」是分隔符与艺名内容的\n混合(如「K/DA/英雄联盟」),不可拆分,保持原样。"
+    },
+    "v1ToplistsResponse": {
+      "type": "object",
+      "properties": {
+        "toplists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Toplist"
+          },
+          "title": "全部官方榜单。"
+        }
+      },
+      "title": "Toplists 响应。"
     },
     "v1TracksOp": {
       "type": "string",
