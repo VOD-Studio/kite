@@ -6,6 +6,7 @@ All notable changes to `@violetjs/kite-player` are documented here. Versions fol
 
 ### Added
 
+- Entries that load only what they name: `/react/hooks` (core and hooks, no Lit or elements) and `/element/player`, `/element/track`, `/element/playlist` (register one element each). `/element` still registers all three.
 - `position="right | left | center"` places the bar, the panel and the queue on one side on desktop, with `--kite-width` for their shared width and `--kite-offset-x` / `--kite-offset-y` for the margins (`--kite-offset` still works). Phones keep the bottom edge.
 - `Track.quality` (optional): the best quality a track can play at; kite-server fills it on `/player/v1`. The cover shows a quality badge at `exhigh` and above, never for trial clips. Tapping the badge switches between high and standard quality and keeps playing from the same position; this needs the new optional `DataSource.streamUrl(track, quality)`, which the kite source implements with the stream's `quality` parameter. `PlayerState.highQuality`, `Player.setHighQuality()` and `Player.canSwitchQuality()` expose the setting, which is remembered with the queue. Turning it on lights up the cover's edge and slides the spec out from behind the label; turning it off shows dashes in the spec and tucks it back.
 - Trial-only tracks: `Track.trial` (optional, filled by the data source; how kite-server surfaces it on `/player/v1` is pending #103) marks a stream as a trial clip; it still plays instead of being gated by `playable` alone, the bar, the queue rows and the cards label it 「仅试听」, and the marker survives snapshot restore.
@@ -14,6 +15,7 @@ All notable changes to `@violetjs/kite-player` are documented here. Versions fol
 
 ### Changed
 
+- `/react` components reference only their own element, so bundlers drop the rest: hooks-only imports go from 41 to 5 KiB gzipped, `KitePlaylist` to 17, `KiteTrack` to 19 and `KitePlayer` to 36. Loading all three elements costs about 1.5 KiB more gzipped (same uncompressed size). Rendering a component now registers only its own element; import `/element` if you relied on the others being registered too.
 - The bar and panel share one desktop width. The panel itself morphs into the bar: the cover becomes the disc and its progress ring, the title and controls settle into bar layout, and the background and unscaled shadows gradually change from panel to glass throughout the motion. The real bar stays hidden until the panel lands, including while holding a phone drag at its endpoint. Button-triggered collapse eases out over 420ms; interrupting midway reverses from the current point.
 - Immersive mode closes with the collapse button at the top left or Esc; the separate exit button is gone.
 - Dragging the lyrics stops at the first and last line with a rubber band, keeps gliding after release, highlights the line at the anchor next to its time without a background block, and scrolls back to the current line after 2.5 seconds. Toggling translations fades them and moves the other lines in a wave around the current one. Translations use the same size as the original.

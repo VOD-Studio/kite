@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { formatTime, lineIndexAt, Player } from "@violetjs/kite-player";
+import { formatTime, getPlayer, lineIndexAt, Player } from "@violetjs/kite-player";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import "@violetjs/kite-player/element";
@@ -41,4 +41,9 @@ assert.equal(
   renderToStaticMarkup(createElement(KitePlaylist, { playlist: "offline" })),
   '<kite-playlist playlist="offline"></kite-playlist>',
 );
+// Every entry point must load without a DOM and share the page-level player.
+for (const entry of ["element", "element/player", "element/track", "element/playlist", "react", "react/hooks"]) {
+  const module = await import(`@violetjs/kite-player/${entry}`);
+  assert.equal(module.getPlayer, getPlayer, `${entry} must reuse the same playback core`);
+}
 console.log("External ESM imports and React SSR accepted");

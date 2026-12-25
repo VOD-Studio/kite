@@ -1,11 +1,12 @@
 import { createElement, forwardRef, type HTMLAttributes } from "react";
-import { define } from "../element/define";
-import type { KitePlayerElement } from "../element/kite-player";
-import type { KitePlaylistElement } from "../element/kite-playlist";
-import type { KiteTrackElement } from "../element/kite-track";
+import { KitePlayerElement } from "../element/kite-player";
+import { KitePlaylistElement } from "../element/kite-playlist";
+import { KiteTrackElement } from "../element/kite-track";
+import { register } from "../element/register";
 
 // 三个组件只是对应自定义元素的薄封装:属性都是字符串,React 18 / 19 都按 attribute 传下去。
-// 元素在第一次渲染时注册(服务端渲染时 customElements 不存在,define 会跳过)。
+// 元素在第一次渲染时注册(服务端渲染时 customElements 不存在,register 会跳过)。
+// 每个组件只引用自己的元素;wrap 调用标成纯调用,使用方的打包器才能去掉没用到的组件连同它的元素实现。
 
 type Theme = "auto" | "light" | "dark";
 type ElementProps = Omit<HTMLAttributes<HTMLElement>, "children">;
@@ -49,9 +50,13 @@ export interface KitePlaylistProps extends ElementProps {
   api?: string;
 }
 
-function wrap<E extends HTMLElement, P extends object>(tag: string, displayName: string) {
+function wrap<E extends HTMLElement, P extends object>(
+  tag: string,
+  ctor: CustomElementConstructor & { prototype: E },
+  displayName: string,
+) {
   const component = forwardRef<E, P>((props, ref) => {
-    define();
+    register(tag, ctor);
     return createElement(tag, { ...props, ref });
   });
   component.displayName = displayName;
@@ -59,8 +64,20 @@ function wrap<E extends HTMLElement, P extends object>(tag: string, displayName:
 }
 
 /** <KitePlayer>:页面级的悬浮播放器,ref 拿到元素后可以调 open() / close()。 */
-export const KitePlayer = wrap<KitePlayerElement, KitePlayerProps>("kite-player", "KitePlayer");
+export const KitePlayer = /* @__PURE__ */ wrap<KitePlayerElement, KitePlayerProps>(
+  "kite-player",
+  KitePlayerElement,
+  "KitePlayer",
+);
 /** <KiteTrack>:单曲卡片。 */
-export const KiteTrack = wrap<KiteTrackElement, KiteTrackProps>("kite-track", "KiteTrack");
+export const KiteTrack = /* @__PURE__ */ wrap<KiteTrackElement, KiteTrackProps>(
+  "kite-track",
+  KiteTrackElement,
+  "KiteTrack",
+);
 /** <KitePlaylist>:歌单卡片。 */
-export const KitePlaylist = wrap<KitePlaylistElement, KitePlaylistProps>("kite-playlist", "KitePlaylist");
+export const KitePlaylist = /* @__PURE__ */ wrap<KitePlaylistElement, KitePlaylistProps>(
+  "kite-playlist",
+  KitePlaylistElement,
+  "KitePlaylist",
+);

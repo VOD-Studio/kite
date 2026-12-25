@@ -5,7 +5,7 @@ import { formatTime } from "../core/lyrics";
 import type { Player } from "../core/player";
 import type { PlayerState, Playlist } from "../core/types";
 import { coverPh, icons } from "./icons";
-import { cardSheet } from "./styles";
+import { cardSheet } from "./styles/card";
 import {
   artists,
   canPlay,

@@ -19,7 +19,7 @@ import {
   frame as morphFrame,
   play as playMorph,
 } from "./morph";
-import { playerSheet } from "./styles";
+import { playerSheet } from "./styles/player";
 import {
   $,
   artists,

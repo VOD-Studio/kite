@@ -3,7 +3,7 @@ import "../src/element";
 import { Player } from "../src/core/player";
 import type { Playlist, Track } from "../src/core/types";
 import { KitePlayerElement } from "../src/element";
-import { withDark } from "../src/element/styles";
+import { withDark } from "../src/element/styles/dark";
 import { FakeAudio, fakeSource, flush, track } from "./helpers";
 
 const playlist: Playlist = {

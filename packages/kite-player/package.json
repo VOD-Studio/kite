@@ -46,14 +46,31 @@
       "types": "./dist/element.d.ts",
       "import": "./dist/element.js"
     },
+    "./element/player": {
+      "types": "./dist/element/player.d.ts",
+      "import": "./dist/element/player.js"
+    },
+    "./element/track": {
+      "types": "./dist/element/track.d.ts",
+      "import": "./dist/element/track.js"
+    },
+    "./element/playlist": {
+      "types": "./dist/element/playlist.d.ts",
+      "import": "./dist/element/playlist.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
+    },
+    "./react/hooks": {
+      "types": "./dist/react/hooks.d.ts",
+      "import": "./dist/react/hooks.js"
     },
     "./package.json": "./package.json"
   },
   "sideEffects": [
     "./dist/element.js",
+    "./dist/element/*.js",
     "./dist/kite-player.iife.js"
   ],
   "scripts": {

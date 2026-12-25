@@ -1,19 +1,14 @@
 import { KitePlayerElement } from "./kite-player";
 import { KitePlaylistElement } from "./kite-playlist";
 import { KiteTrackElement } from "./kite-track";
+import { register } from "./register";
 
 /**
- * define 注册 <kite-player> / <kite-track> / <kite-playlist>。重复调用或别的脚本先注册过同名元素时跳过,
- * 服务端渲染(没有 customElements)时什么也不做。
+ * define 注册全部元素:<kite-player> / <kite-track> / <kite-playlist>。可以重复调用,服务端渲染时什么也不做。
+ * 它引用三个元素的实现,只需要其中一个时改用 `/element/player` 等单元素入口。
  */
 export function define(): void {
-  if (typeof customElements === "undefined") return;
-  const all: [string, CustomElementConstructor][] = [
-    ["kite-player", KitePlayerElement],
-    ["kite-track", KiteTrackElement],
-    ["kite-playlist", KitePlaylistElement],
-  ];
-  for (const [name, ctor] of all) {
-    if (!customElements.get(name)) customElements.define(name, ctor);
-  }
+  register("kite-player", KitePlayerElement);
+  register("kite-track", KiteTrackElement);
+  register("kite-playlist", KitePlaylistElement);
 }

@@ -47,6 +47,20 @@ import "@violetjs/kite-player/element";
 
 播放器上的 `api` 配置共享核心，卡片使用同一个数据源。原生 HTML、Vue、Svelte、Astro、Dioxus 和 Leptos 均可使用这些标准自定义元素；需要时按框架要求配置自定义元素支持。
 
+### 按需导入
+
+所有入口共用同一个播放核心。体积为压缩并 gzip 后的大小，含 Lit，不含 React：
+
+| 入口 | 内容 | 体积 |
+| --- | --- | --- |
+| `@violetjs/kite-player` | 播放核心与数据来源，无界面 | 4 KiB |
+| `@violetjs/kite-player/react/hooks` | 核心与 React hooks，不含元素 | 5 KiB |
+| `@violetjs/kite-player/element/playlist` | 只注册 `<kite-playlist>` | 17 KiB |
+| `@violetjs/kite-player/element/track` | 只注册 `<kite-track>` | 19 KiB |
+| `@violetjs/kite-player/element/player` | 只注册 `<kite-player>` | 36 KiB |
+| `@violetjs/kite-player/element` | 注册全部三个元素 | 42 KiB |
+| `@violetjs/kite-player/react` | hooks 与组件，打包工具会去掉没用到的部分 | 5–42 KiB |
+
 ### 静态页面
 
 不需要打包工具。单文件版本包含 Lit，会注册自定义元素，并提供全局变量 `KitePlayer`：
@@ -82,6 +96,8 @@ export function NowPlaying() {
 ```
 
 `KitePlayer`、`KiteTrack` 和 `KitePlaylist` 包装自定义元素，并把 ref 转发给元素本身。`usePlayer`、`usePlayerState` 和 `usePlaybackTime` 与元素共享核心，可以混用自建界面和现成元素。React 入口支持服务端渲染，在客户端注册元素；使用 React Server Components 的框架需要把这些导出放在客户端组件中。
+
+完全自绘界面时，从 `@violetjs/kite-player/react/hooks` 导入 hooks：即使不做摇树也不会加载元素。
 
 ## 元素
 
