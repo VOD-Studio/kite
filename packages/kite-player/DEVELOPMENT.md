@@ -50,7 +50,7 @@ HOST=0.0.0.0 npm run demo     # 同一局域网的手机打开打印出的地址
 | 目录 | 内容 |
 | --- | --- |
 | `src/core/` | 播放核心:`Player`(队列、播放模式、错误重试、媒体控件、快照)、数据来源、歌词工具,不依赖 DOM 渲染 |
-| `src/element/` | 三个 Lit 元素、图标、工具函数;`index.ts` 是全量注册入口,`player.ts` / `track.ts` / `playlist.ts` 是单元素入口 |
+| `src/element/` | 三个 Lit 元素、图标、工具函数;`index.ts` 是全量注册入口,`player.ts` / `track.ts` / `playlist.ts` 是单元素入口;`queue-sheet.ts` 是播放器的播放列表抽屉 |
 | `src/element/styles/` | 样式源码:`base.css`(共用)、`player.css`、`card.css`,暗色变量在 `*.dark.css` |
 | `src/react/` | React 组件(`components.ts`)与 hooks(`hooks.ts`);`hooks-entry.ts` 是不含界面的入口 |
 | `test/` | 核心、元素、React 的测试 |
@@ -63,6 +63,7 @@ HOST=0.0.0.0 npm run demo     # 同一局域网的手机打开打印出的地址
 - **样式写在 `.css` 文件里**,经 `?raw` 导入:构建时由 `tsup.config.ts` 的 rawCss 压缩成字符串,测试时由 Vite 处理。暗色变量只写一遍,`styles/dark.ts` 的 `withDark` 展开成 `theme="dark"` 与跟随系统两份。
 - **入口之间保持隔离**:单元素入口与 React 组件只引用自己的元素,不要经 `define.ts` 引用全部;播放器与卡片的样式分别在 `styles/player.ts`、`styles/card.ts`。由 `scripts/consumer/entries.mjs` 对真实 tarball 验收模块组成,并输出各入口体积。
 - **模板由状态声明**:元素的 `render()` 只读播放状态和界面状态;需要每帧变化的部分(逐字高亮、进度、歌词行位移)在 `updated()` 和 `onTime` 回调里命令式处理,不要绑进模板,否则会被每次重新渲染覆盖。
+- **谁创建资源谁停止**:从 `kite-player.ts` 拆出的模块(目前是 `queue-sheet.ts`)写成 Lit 控制器,自己持有状态、观察器、监听与动画帧,在 `hostDisconnected` 里全部停掉;只通过构造时传入的少量回调使用宿主,不直接访问宿主状态。
 - **兼容旧内核**:不用容器查询(卡片的紧凑布局由 `util.ts` 的 `watchNarrow` 设置 `data-narrow`),`color-mix()` 必须放在 `@supports` 里并给出降级写法(值里有 `var()` 时,不支持的浏览器不会退回上一条声明)。
 - **文案面向听众**,不假设页面是博客;播放器不能播放时的说明统一用 `unplayableMessage`。
 - 修改公开行为后在 `CHANGELOG.md` 的未发布版本下记一条。

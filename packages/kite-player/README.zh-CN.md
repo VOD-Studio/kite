@@ -58,8 +58,8 @@ import "@violetjs/kite-player/element";
 | `@violetjs/kite-player/element/playlist` | 只注册 `<kite-playlist>` | 17 KiB |
 | `@violetjs/kite-player/element/track` | 只注册 `<kite-track>` | 19 KiB |
 | `@violetjs/kite-player/element/player` | 只注册 `<kite-player>` | 36 KiB |
-| `@violetjs/kite-player/element` | 注册全部三个元素 | 42 KiB |
-| `@violetjs/kite-player/react` | hooks 与组件，打包工具会去掉没用到的部分 | 5–42 KiB |
+| `@violetjs/kite-player/element` | 注册全部三个元素 | 43 KiB |
+| `@violetjs/kite-player/react` | hooks 与组件，打包工具会去掉没用到的部分 | 5–43 KiB |
 
 ### 静态页面
 

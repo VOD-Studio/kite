@@ -27,6 +27,7 @@ All notable changes to `@violetjs/kite-player` are documented here. Versions fol
 
 ### Fixed
 
+- Moving the player to another place in the page while the queue is open keeps its tab strip working: browsers without `ResizeObserver` follow window resizes again, and an interrupted tab scroll no longer blocks later alignment.
 - Keep the desktop bar and collapsed orb at the same 72px height, with shared disc padding and correct centering; phones retain their 58px height.
 - Keep bar text and controls in a full-width content layer while the shell folds into an orb, preventing controls from sliding over the disc. Left, center and right positions share a quick 280ms fold with a horizontal jelly-like squash and rebound settling within 360ms; height, bottom edge and anchor stay fixed, and the disc remains inside the capsule.
 - Cancel pending position restoration when changing tracks, replacing the audio source or destroying the player, so switching quality cannot seek a different track to the previous track's position.

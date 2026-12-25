@@ -58,8 +58,8 @@ Each entry shares the same playback core. Sizes are minified and gzipped, includ
 | `@violetjs/kite-player/element/playlist` | Registers `<kite-playlist>` | 17 KiB |
 | `@violetjs/kite-player/element/track` | Registers `<kite-track>` | 19 KiB |
 | `@violetjs/kite-player/element/player` | Registers `<kite-player>` | 36 KiB |
-| `@violetjs/kite-player/element` | Registers all three elements | 42 KiB |
-| `@violetjs/kite-player/react` | Hooks and components; bundlers drop unused ones | 5–42 KiB |
+| `@violetjs/kite-player/element` | Registers all three elements | 43 KiB |
+| `@violetjs/kite-player/react` | Hooks and components; bundlers drop unused ones | 5–43 KiB |
 
 ### On a static page
 
