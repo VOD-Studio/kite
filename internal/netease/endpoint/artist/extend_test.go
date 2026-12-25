@@ -88,7 +88,7 @@ func TestSubscribe(t *testing.T) {
 	t.Parallel()
 
 	require.Equal(t, engine.Meta{
-		Path: "/weapi/artist/sub", Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn,
+		Path: "/weapi/artist/sub", Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true,
 	}, Subscribe.Meta)
 	require.Nil(t, Subscribe.Cache, "写操作不缓存")
 

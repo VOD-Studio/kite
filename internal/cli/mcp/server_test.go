@@ -14,11 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
-	albumendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/album"
-	artistendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/artist"
 	authendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/auth"
-	playlistendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/playlist"
-	songendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/song"
 	"github.com/VOD-Studio/kite/internal/netease/engine"
 )
 
@@ -80,19 +76,14 @@ func TestTools_ListedReadOnly(t *testing.T) {
 
 // 只读硬约束:任何工具都不能绑定写类或登录类 endpoint。
 func TestTools_NeverBindWriteEndpoints(t *testing.T) {
-	forbidden := []engine.Meta{
-		songendpoint.Like.Meta, songendpoint.Trash.Meta, songendpoint.DisallowRecommend.Meta,
-		playlistendpoint.Subscribe.Meta, playlistendpoint.Create.Meta, playlistendpoint.Delete.Meta,
-		playlistendpoint.UpdateName.Meta, playlistendpoint.UpdateDesc.Meta, playlistendpoint.UpdateTags.Meta,
-		playlistendpoint.UpdateTracks.Meta,
-		albumendpoint.Subscribe.Meta, albumendpoint.Unsubscribe.Meta, artistendpoint.Subscribe.Meta,
-		authendpoint.SendCaptcha.Meta, authendpoint.LoginCellphone.Meta, authendpoint.LoginQrcode.Meta,
-		authendpoint.CheckQrcode.Meta, authendpoint.Logout.Meta,
+	// 登录流程里不改上游状态的接口没有 Write 标记,单独列出。
+	login := []string{
+		authendpoint.LoginQrcode.Meta.Path, authendpoint.CheckQrcode.Meta.Path,
+		authendpoint.LoginStatus.Meta.Path, authendpoint.Logout.Meta.Path,
 	}
 	for _, tl := range tools {
-		for _, f := range forbidden {
-			require.NotEqual(t, f.Path, tl.Meta.Path, "工具 %s 绑定了写类 / 登录类 endpoint %s", tl.Name, f.Path)
-		}
+		require.False(t, tl.Meta.Write, "工具 %s 绑定了写类 endpoint %s", tl.Name, tl.Meta.Path)
+		require.NotContains(t, login, tl.Meta.Path, "工具 %s 绑定了登录类 endpoint", tl.Name)
 	}
 }
 

@@ -45,9 +45,15 @@ func LoginReadCmd[Req any, Resp proto.Message](k *Kit, use, short, idHelp string
 //   - done 为空时按三态渲染响应;非空时执行成功后打印该文案
 //     (delete/update 这类响应无数据可渲染的写操作)。
 //
+// ep 必须标记 Meta.Write(引擎据此不重试、严格校验业务码);漏标在构造命令树时即 panic,
+// 任何构造 root 的测试都会暴露。
+//
 // 请求构造放最前:--tracks 这类格式错误在登录检查与确认之前报出,
 // 与既有手写命令的顺序一致。
 func WriteCmd[Req any, Resp proto.Message](k *Kit, use, short, idHelp, done string, ep *engine.Endpoint[Req, Resp], confirm func(req Req) string, req func(id int64) Req, flags ...CmdFlags) *cobra.Command {
+	if !ep.Meta.Write {
+		panic("kit.WriteCmd: endpoint " + ep.Meta.Path + " 没有标记 Meta.Write")
+	}
 	return cmdSkeleton(use, short, idHelp, req, func(r Req) error {
 		if err := k.RequireLogin(); err != nil {
 			return err

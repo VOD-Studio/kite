@@ -30,6 +30,7 @@ func TestRecordResult(t *testing.T) {
 		{"被限流", context.Background(), fmt.Errorf("%w: code=460", merrors.ErrRateLimited), "failure"},
 		{"未登录是业务错误", context.Background(), fmt.Errorf("%w: code=301", merrors.ErrUnauthorized), "reset"},
 		{"资源不存在是业务错误", context.Background(), fmt.Errorf("%w: code=404", merrors.ErrNotFound), "reset"},
+		{"写操作被拒绝是业务错误", context.Background(), fmt.Errorf("%w: code=400", merrors.ErrRejected), "reset"},
 		{"响应格式无效是业务错误", context.Background(), merrors.ErrInvalidResponse, "reset"},
 		{"本地序列化失败不计", context.Background(), errors.New("序列化参数失败"), "ignore"},
 		// transport 用 %v 包装底层错误,errors.Is(context.Canceled) 失效,必须靠 ctx.Err() 判断。

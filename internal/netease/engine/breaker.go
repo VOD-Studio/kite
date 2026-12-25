@@ -131,6 +131,7 @@ func (cb *circuitBreaker) recordResult(ctx context.Context, err error) {
 		cb.recordFailure()
 	case errors.Is(err, merrors.ErrUnauthorized),
 		errors.Is(err, merrors.ErrNotFound),
+		errors.Is(err, merrors.ErrRejected),
 		errors.Is(err, merrors.ErrInvalidResponse):
 		cb.recordSuccess() // 上游正常应答的业务错误
 	default:

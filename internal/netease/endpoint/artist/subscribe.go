@@ -14,7 +14,7 @@ import (
 var Subscribe = &engine.Endpoint[*mmpb.ArtistSubscribeRequest, *mmpb.ArtistSubscribeResponse]{
 	Meta: engine.Meta{
 		Path: "/weapi/artist/sub", Method: "POST",
-		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn,
+		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true,
 	},
 	NewResp: func() *mmpb.ArtistSubscribeResponse { return &mmpb.ArtistSubscribeResponse{} },
 	MapRequest: func(req *mmpb.ArtistSubscribeRequest) (map[string]any, error) {

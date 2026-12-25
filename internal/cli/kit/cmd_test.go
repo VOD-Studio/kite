@@ -34,11 +34,27 @@ func TestCmdSkeleton_FlagsAndArgs(t *testing.T) {
 	require.Error(t, noID.Args(noID, []string{"1"}), "无 ID 通道不接受位置参数")
 }
 
+// writeEP 是标记为写操作的 testEP 副本。
+func writeEP() *engine.Endpoint[*mmpb.LogoutRequest, *mmpb.LogoutResponse] {
+	ep := *testEP
+	ep.Meta.Write = true
+	return &ep
+}
+
+// TestWriteCmd_RequiresWriteMeta 写命令绑定了没标 Meta.Write 的 endpoint 时构造即失败。
+func TestWriteCmd_RequiresWriteMeta(t *testing.T) {
+	require.Panics(t, func() {
+		WriteCmd(newTestKit(), "x", "x", "ID", "", testEP,
+			func(*mmpb.LogoutRequest) string { return "" },
+			func(int64) *mmpb.LogoutRequest { return &mmpb.LogoutRequest{} })
+	})
+}
+
 // TestWriteCmd_OrderRequireLoginBeforeConfirm 写命令的顺序:未登录时先报
 // ErrNotLogin(退出码 3),不进确认、不触网。
 func TestWriteCmd_OrderRequireLoginBeforeConfirm(t *testing.T) {
 	k := newTestKit() // 无 cookie
-	c := WriteCmd(k, "trash", "丢垃圾桶", "歌曲 ID", "", testEP,
+	c := WriteCmd(k, "trash", "丢垃圾桶", "歌曲 ID", "", writeEP(),
 		func(*mmpb.LogoutRequest) string { return "确认文案" },
 		func(int64) *mmpb.LogoutRequest { return &mmpb.LogoutRequest{} })
 
@@ -50,7 +66,7 @@ func TestWriteCmd_OrderRequireLoginBeforeConfirm(t *testing.T) {
 func TestWriteCmd_NonInteractiveNeedsYes(t *testing.T) {
 	t.Setenv("NETEASE_COOKIE", "MUSIC_U=t")
 	k := newTestKit()
-	c := WriteCmd(k, "trash", "丢垃圾桶", "歌曲 ID", "", testEP,
+	c := WriteCmd(k, "trash", "丢垃圾桶", "歌曲 ID", "", writeEP(),
 		func(*mmpb.LogoutRequest) string { return "确认文案" },
 		func(int64) *mmpb.LogoutRequest { return &mmpb.LogoutRequest{} })
 

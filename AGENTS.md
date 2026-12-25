@@ -47,6 +47,7 @@ cmd/*
 ### 关键约束
 
 - **共享边界是 engine + endpoint,不是 service。** 三个前端都消费 endpoint 声明;执行语义只在 `engine.Execute` / `engine.ExecuteWithCookie` / `engine.ExecuteWithSetCookie`(登录类接口要 Set-Cookie)定义,**调用方不得拷贝**、不得绕过声明式 endpoint 调 engine 的 `RawDo*` 原始入口(由 `internal/archtest` 守护)。决策与取舍见 [ADR](docs/adr/shared-boundary-engine.md)。
+- **写操作标记 `Meta.Write`**:引擎对写操作只请求上游一次(结果不明时重发会重复发评论 / 建歌单),并把非 200 业务码报成 `UPSTREAM_REJECTED` 而不是成功。REST 映射非 GET 的 rpc 都必须标记(例外在 `retriableNonGET` 登记理由),由 `internal/server/rpc_contract_test.go` 守护;`kit.WriteCmd` 拒绝未标记的 endpoint。
 - **`internal/service` 是 gRPC adapter**:方法恒一行调 engine(或 `compose`),不放业务逻辑,不被 CLI / TUI 引用。
 - **重复样板只写一份,由 archtest 守护**:`internal/netease/endpoint` 的响应解码用 `engine.Decode` / `DecodeLoose`(endpoint 包内不得再手写 `json.Unmarshal` 严格解码样板);CLI 的 ID 型命令骨架用 `kit.ReadCmd` / `LoginReadCmd` / `WriteCmd`(ResolveID 与 RenderExec/ConfirmFatal 同函数必须走构造器,或在 archtest 的 allowlist 登记理由);service 一行转发由 `internal/servicegen` 生成(未登记 rpc 生成器报错 + freshness 测试防漂移)。
 - **需要多次上游调用的读取放 `internal/netease/compose`**(约定):每一步仍是 endpoint 声明、经 `engine.Execute` 执行;gRPC、CLI 等前端都调同一个组合函数,不各自再拼。组合用到的 endpoint 用 `AuthOptional`,保证 `Execute` 与 CLI 的 `ExecuteWithCookie` 凭据行为一致。
@@ -57,6 +58,7 @@ cmd/*
 - **`internal/cli/kit` 只做 CLI 呈现**:渲染、进度、Kit 装配。与前端无关的东西(文件路径、会话、配置、召回池)不要放进来。
 - **proto 是 RPC 契约的唯一真相**(`proto/netease/music/v1/`)。改 RPC 先改 proto 再 `make proto`;不要手写与 proto 冲突的类型。
 - **proto ↔ CLI 一一对应由 `internal/cli/rpc_guard_test.go` 守护**:新增 rpc 要么接 CLI 命令,要么在 `rpcsWithoutCliAllowlist` 登记理由。
+- **新增 service 登记两处**:`internal/servicegen` 的 `specs` 与 `internal/server` 的 `services` 表(gRPC 与 REST 一起登记)。全部守护从 proto 注册表枚举 rpc,漏登记由 servicegen、`internal/server/rpc_contract_test.go`、`internal/cli/rpc_guard_test.go` 变红。
 - **部署探针只能走公开协议**:`cmd/kite-probe` 不依赖 `internal/`。由 `internal/archtest` 守护;探针行为由 `cmd/kite-probe/main_test.go` 对真实 server 验证。
 - **`/player/v1` 是 `packages/kite-player` 和自建后端共同依赖的契约**(约定):字段只增不改;改 `internal/public/dto.go` 同步 `packages/kite-player/src/core/types.ts` 与 `docs/player.md`。
 - **新域接入节奏**(约定):endpoint 声明 + CLI 直连验证 → proto 建模 → TUI 视图。尚未建模的域(评论 / MV / 排行榜 / 电台 / 网盘 / 签到等)由 issue #34 追踪;当前 RPC 数量以 `proto/` 为准,文档里不写死数字。

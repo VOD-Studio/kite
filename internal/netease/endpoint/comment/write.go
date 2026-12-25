@@ -16,7 +16,7 @@ import (
 
 // writeMeta 构造评论写接口的 Meta(weapi POST + 需登录态)。
 func writeMeta(path string) engine.Meta {
-	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn}
+	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true}
 }
 
 // Like 是点赞/取消点赞评论的接口声明(同一路径族,like/unlike 由 PathFunc 派生)。

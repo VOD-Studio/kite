@@ -14,7 +14,9 @@ kite 的 gRPC 服务面向多种语言的客户端(Rust、Go、TypeScript……)
 | `LOGIN_REQUIRED` | `UNAUTHENTICATED` | 401 | 未登录 / 登录态失效 / 没有可用 session | 重新登录后重试;**不要**原样重试 |
 | `RESOURCE_NOT_FOUND` | `NOT_FOUND` | 404 | 资源不存在:上游业务码为不存在,或上游正常应答但结果为空(歌曲 / 用户 ID 无效、昵称查不到、没有可用播放 URL 等) | 放弃 |
 | `RATE_LIMITED` | `RESOURCE_EXHAUSTED` | 429 | 被上游限流 | 退避后重试 |
-| `UPSTREAM_UNAVAILABLE` | `UNAVAILABLE` | 503 | 上游不可用(网络错误 / 5xx) | 退避后重试 |
+| `UPSTREAM_UNAVAILABLE` | `UNAVAILABLE` | 503 | 上游不可用(网络错误 / 5xx) | 读操作退避后重试;写操作见下方「写操作的重试」 |
+| `UPSTREAM_REJECTED` | `FAILED_PRECONDITION` | 400 | 上游正常应答但拒绝了这次写操作(业务码非成功,`message` 带上游 code) | 不要原样重试 |
+| `INVALID_ARGUMENT` | `INVALID_ARGUMENT` | 400 | 请求参数不合法(如未指定评论资源类型),没有请求上游 | 修正参数 |
 | `CIRCUIT_OPEN` | `UNAVAILABLE` | 503 | 本服务熔断器打开,请求被短路 | 稍后重试 |
 | `UPSTREAM_INVALID_RESPONSE` | `INTERNAL` | 500 | 上游返回了形状不符预期的响应(JSON 解码失败、缺字段)。已带明确类别的错误(如不存在)不会落入此项 | 不要盲目重试,可能是上游接口变了 |
 | `UNSUPPORTED` | `UNIMPLEMENTED` | 501 | 不支持的平台 / 能力 | 放弃 |
@@ -29,6 +31,12 @@ kite 的 gRPC 服务面向多种语言的客户端(Rust、Go、TypeScript……)
 | `ACCOUNT_CHANGED` | `ABORTED` | 409 | 并发登录/刷新改变了记录,旧快照的刷新、过期或删除被拒绝 | 重新读取当前状态后决定操作,不要盲目重放 |
 | `ACCOUNTS_DISABLED` | `FAILED_PRECONDITION` | 400 | 选择了账号 ID,但未配置 `KITE_SERVER_ACCOUNTS_FILE` | 请部署方启用托管存储,或使用直传 cookie |
 | `INVALID_CREDENTIALS` | `INVALID_ARGUMENT` | 400 | 同时携带 cookie 和账号 ID,或账号 ID 为空/多个值 | 每次仅传一种凭据,账号 ID 必须是单个非空值 |
+
+### 写操作的重试
+
+服务端对读操作的网络错误 / 限流自动重试;**写操作(REST 方法非 GET 的 rpc,`Logout` 除外)只请求上游一次**。
+写操作得到 `UPSTREAM_UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时结果不明,可能已经生效:发评论、建歌单这类
+不幂等的操作应先读取当前状态再决定是否重做,不要直接重放。
 
 `ErrorInfo` 的其它字段:
 

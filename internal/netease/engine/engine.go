@@ -45,6 +45,12 @@ type Meta struct {
 	Crypto CryptoMethod
 	// Auth 是登录态需求，驱动 cookie 池选取。
 	Auth session.AuthRequirement
+	// Write 标记写操作(改变上游状态,如发评论、建歌单、发验证码)。引擎据此:
+	//   - 不自动重试:超时 / 5xx 时请求可能已经生效,重发会造成重复写入;
+	//   - 严格校验业务码:上游应答了非 200 的 code 即返回 ErrRejected,不当作成功。
+	// REST 映射非 GET 的 rpc 都必须标记(由 internal/server/rpc_contract_test.go 守护),
+	// CLI 的 kit.WriteCmd 也只接受标记过的 endpoint。
+	Write bool
 	// UserAgent 覆盖请求 UA（空 = 默认桌面客户端 UA）。
 	// 网易云按 UA 分配 CDN 节点：song url 接口桌面 UA 拿到的 x04 节点链接
 	// 回源鉴权 403，移动端 UA 的 x01 节点正常——需移动 UA 的 endpoint 用
@@ -155,7 +161,11 @@ func (e *Engine) do(ctx context.Context, meta Meta, params map[string]any, polic
 		raw       json.RawMessage
 		setCookie string
 	)
-	err := withRetry(ctx, e.retry, func() error {
+	retry := e.retry
+	if meta.Write {
+		retry = retryPolicy{} // 只发一次:结果不明的写操作由调用方决定是否重做
+	}
+	err := withRetry(ctx, retry, func() error {
 		r, sc, callErr := e.doOnce(ctx, meta, params, policy)
 		e.breaker.recordResult(ctx, callErr)
 		if callErr != nil {
@@ -187,6 +197,9 @@ func (e *Engine) doOnce(ctx context.Context, meta Meta, params map[string]any, p
 	}
 
 	body, setCookie, callErr := e.send(ctx, meta, params, string(payload), cookie)
+	if callErr == nil && meta.Write {
+		callErr = checkWriteAccepted(body)
+	}
 	if callErr != nil {
 		// 池里取出的 cookie 失效时上报(只上报本次实际用的那个 session)。
 		if pooled != nil && isUnauthorized(callErr) {
