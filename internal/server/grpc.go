@@ -33,19 +33,67 @@ import (
 	runtime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 )
 
-// gatewayHandlers 是全部领域 service 的 gateway REST handler 注册函数。
-// 签名统一（func(ctx, mux, endpoint, dialOpts) error），可以表驱动。
-// gRPC server 注册因各 Server 类型不同无法表驱动，用显式调用。
-var gatewayHandlers = []func(context.Context, *runtime.ServeMux, string, []grpc.DialOption) error{
-	mmpb.RegisterSongServiceHandlerFromEndpoint,
-	mmpb.RegisterPlaylistServiceHandlerFromEndpoint,
-	mmpb.RegisterAuthServiceHandlerFromEndpoint,
-	mmpb.RegisterSearchServiceHandlerFromEndpoint,
-	mmpb.RegisterAlbumServiceHandlerFromEndpoint,
-	mmpb.RegisterArtistServiceHandlerFromEndpoint,
-	mmpb.RegisterRecommendServiceHandlerFromEndpoint,
-	mmpb.RegisterFMServiceHandlerFromEndpoint,
-	mmpb.RegisterUserServiceHandlerFromEndpoint,
+// serviceBinding 把一个领域 service 的 gRPC 注册与 REST 注册绑在一起,不可能只接一半。
+type serviceBinding struct {
+	registerGRPC    func(*grpc.Server, *engine.Engine)
+	registerGateway func(context.Context, *runtime.ServeMux, string, []grpc.DialOption) error
+}
+
+// services 是全部领域 service,新增 service 只在这里登记一处;proto 里有而这里没有的
+// 由 TestEveryRPCIsServedOverGRPCAndREST 变红。
+var services = []serviceBinding{
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterSongServiceServer(s, service.NewSongServer(eng))
+		},
+		mmpb.RegisterSongServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterPlaylistServiceServer(s, service.NewPlaylistServer(eng))
+		},
+		mmpb.RegisterPlaylistServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterAuthServiceServer(s, service.NewAuthServer(eng))
+		},
+		mmpb.RegisterAuthServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterSearchServiceServer(s, service.NewSearchServer(eng))
+		},
+		mmpb.RegisterSearchServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterAlbumServiceServer(s, service.NewAlbumServer(eng))
+		},
+		mmpb.RegisterAlbumServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterArtistServiceServer(s, service.NewArtistServer(eng))
+		},
+		mmpb.RegisterArtistServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterRecommendServiceServer(s, service.NewRecommendServer(eng))
+		},
+		mmpb.RegisterRecommendServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) { mmpb.RegisterFMServiceServer(s, service.NewFMServer(eng)) },
+		mmpb.RegisterFMServiceHandlerFromEndpoint,
+	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterUserServiceServer(s, service.NewUserServer(eng))
+		},
+		mmpb.RegisterUserServiceHandlerFromEndpoint,
+	},
 }
 
 // Options 是服务的运行参数。
@@ -96,16 +144,9 @@ func newGRPCServer(eng *engine.Engine, accounts *account.Store, auth *Auth, limi
 	}
 	grpcServer := grpc.NewServer(opts...)
 
-	// 注册全部领域 service（真实 impl，持有 *engine.Engine）。
-	mmpb.RegisterSongServiceServer(grpcServer, service.NewSongServer(eng))
-	mmpb.RegisterPlaylistServiceServer(grpcServer, service.NewPlaylistServer(eng))
-	mmpb.RegisterAuthServiceServer(grpcServer, service.NewAuthServer(eng))
-	mmpb.RegisterSearchServiceServer(grpcServer, service.NewSearchServer(eng))
-	mmpb.RegisterAlbumServiceServer(grpcServer, service.NewAlbumServer(eng))
-	mmpb.RegisterArtistServiceServer(grpcServer, service.NewArtistServer(eng))
-	mmpb.RegisterRecommendServiceServer(grpcServer, service.NewRecommendServer(eng))
-	mmpb.RegisterFMServiceServer(grpcServer, service.NewFMServer(eng))
-	mmpb.RegisterUserServiceServer(grpcServer, service.NewUserServer(eng))
+	for _, b := range services {
+		b.registerGRPC(grpcServer, eng)
+	}
 
 	// 标准 gRPC 健康检查(grpc.health.v1):整体("")与每个已注册 service 各一项。
 	healthServer := health.NewServer()
@@ -203,8 +244,8 @@ func NewApp(opts Options, eng *engine.Engine, accounts *account.Store) (*App, er
 	}
 	muxOpts := []grpc.DialOption{grpc.WithTransportCredentials(dialCreds)}
 	target := dialTarget(grpcLis.Addr())
-	for _, h := range gatewayHandlers {
-		if err := h(gwCtx, gwMux, target, muxOpts); err != nil {
+	for _, b := range services {
+		if err := b.registerGateway(gwCtx, gwMux, target, muxOpts); err != nil {
 			stopGateway()
 			_ = grpcLis.Close()
 			_ = httpLis.Close()

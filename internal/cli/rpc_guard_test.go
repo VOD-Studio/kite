@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/cli/kit"
@@ -17,7 +18,7 @@ import (
 // cobra 命令树注解双向 diff。
 //
 // 设计要点:
-//   - rpc 真值集来自 protoreflect.FileDescriptor 反射(9 个 proto 文件),不硬编码
+//   - rpc 真值集来自 protoreflect.FileDescriptor 反射(包内全部 proto 文件),不硬编码
 //     rpc 名,接口按蓝图(78 → 357)增长时自动生效。
 //   - 命令侧的 rpc 声明在各命令 Annotations[kit.RpcsAnnotationKey](见 kit/annotations.go
 //     与各组 annotate*Rpcs)。
@@ -50,18 +51,16 @@ var noRPCAllowlist = map[string]string{
 	"powershell": "cobra completion 子命令,无业务",
 }
 
-// allProtoFiles 是全部 proto 文件的 FileDescriptor。新增 proto service 文件时
-// 在此追加一行,反射即自动覆盖其 rpc。每个 proto 文件 NumServices 为 1。
-var allProtoFiles = []protoreflect.FileDescriptor{
-	mmpb.File_netease_music_v1_album_proto,
-	mmpb.File_netease_music_v1_artist_proto,
-	mmpb.File_netease_music_v1_auth_proto,
-	mmpb.File_netease_music_v1_fm_proto,
-	mmpb.File_netease_music_v1_playlist_proto,
-	mmpb.File_netease_music_v1_recommend_proto,
-	mmpb.File_netease_music_v1_search_proto,
-	mmpb.File_netease_music_v1_song_proto,
-	mmpb.File_netease_music_v1_user_proto,
+// allProtoFiles 从 proto 注册表取 netease.music.v1 包的全部文件。
+// 不手工列举:漏列一个文件会让它的 rpc 绕过本文件的全部守护且不变红。
+func allProtoFiles() []protoreflect.FileDescriptor {
+	var out []protoreflect.FileDescriptor
+	protoregistry.GlobalFiles.RangeFilesByPackage(mmpb.File_netease_music_v1_song_proto.Package(),
+		func(fd protoreflect.FileDescriptor) bool {
+			out = append(out, fd)
+			return true
+		})
+	return out
 }
 
 // allRpcsFromProto 用 protoreflect 反射出全部 grpc rpc 真值集(短形式 Service/Method)。
@@ -69,7 +68,7 @@ var allProtoFiles = []protoreflect.FileDescriptor{
 func allRpcsFromProto(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, fd := range allProtoFiles {
+	for _, fd := range allProtoFiles() {
 		svcs := fd.Services()
 		for i := 0; i < svcs.Len(); i++ {
 			svc := svcs.Get(i)
