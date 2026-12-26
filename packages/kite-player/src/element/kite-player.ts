@@ -6,6 +6,7 @@ import { styleMap } from "lit/directives/style-map.js";
 import { firstSungIndex, formatTime } from "../core/lyrics";
 import { modeLabels, type Player } from "../core/player";
 import type { PlayerState, Quality, Track } from "../core/types";
+import { AmbientBg } from "./ambient-bg";
 import { blob, coverPh, icons } from "./icons";
 import { LyricsView } from "./lyrics-view";
 import {
@@ -161,6 +162,12 @@ export class KitePlayerElement extends LitElement {
     isLyricsVisible: () => this.ui.view === "lyrics" || this.ui.immersive,
     isImmersive: () => this.ui.immersive,
   });
+  /** 面板光感背景:封面拉取、柔化画布、主题亮度与光斑取色、交叉淡化与过期拦截都由它自己管理。 */
+  private ambient = new AmbientBg(this, {
+    root: () => this.renderRoot,
+    coverSrc: () => this.player.state.current?.album.cover ?? "",
+    isVisible: () => this.ui.stageShown,
+  });
   /** initial 属性只在首次挂载生效一次;重连不重置用户已切换的形态。 */
   private bootstrapped = false;
   /**
@@ -206,7 +213,6 @@ export class KitePlayerElement extends LitElement {
   /** 拖动或点按已经处理过时,吞掉随后的 click,避免松手处的按钮再触发一次。 */
   private swallowClick = false;
   private morphing: Animation[] = [];
-  private ambSrc = "";
   private timers = { idle: 0, toast: 0, tip: 0, swallow: 0 };
   private scrollState = { last: 0, acc: 0 };
   private scrollLocked = false;
@@ -276,7 +282,6 @@ export class KitePlayerElement extends LitElement {
     this.lockScroll();
     await this.updateComplete;
     this.measureCover();
-    this.paintAmbient();
     this.lyrics.scheduleLayout();
   }
 
@@ -616,10 +621,7 @@ export class KitePlayerElement extends LitElement {
       @wheel=${{ handleEvent: () => this.resetIdle(), passive: true }}
     >
       <div class="stage-glass"></div>
-      <div class="stage-amb">
-        <div class="amb"><canvas width="32" height="48"></canvas><span class="veil"></span><span class="spot spot-a"></span><span class="spot spot-b"></span><span class="dim"></span><span class="grain"></span></div>
-        <div class="scrim"></div>
-      </div>
+      ${this.ambient.render()}
       <div class="fg">
         <div class="pages">
           <section class="page page-cover">
@@ -791,7 +793,6 @@ export class KitePlayerElement extends LitElement {
         }
         if (this.ui.stageShown && newBadge && String(newBadge) !== String(qualityBadge(old))) this.revealBadge();
       }
-      if (this.ui.stageShown) this.paintAmbient(true);
     }
     if (!prev || s.time !== prev.time || s.duration !== prev.duration) {
       if (!this.ui.dragging) {
@@ -1250,83 +1251,6 @@ export class KitePlayerElement extends LitElement {
     }
   }
 
-  /**
-   * paintAmbient 用当前封面画面板的光感背景:整张封面缩到 40×40,取中间一块缩到 8×12,再放大到 32×48 的画布,
-   * 画布由 CSS 拉满面板。两次双线性缩放就是一层很重的模糊,不需要每帧做滤镜,展开动画不掉帧。
-   * 封面允许跨域读取(网易云图床返回 Access-Control-Allow-Origin: *)时,再取右下角的颜色作为光斑,
-   * 并按平均亮度算出还要压暗多少,让背景落到主题的目标亮度(--kite-amb-target),白字和小字都看得清;
-   * 不允许读取时按 --kite-amb-dim 的默认值压暗。没有封面或加载失败时显示中性底色。
-   * fade 时旧背景淡出(面板开着时换歌)。
-   */
-  private paintAmbient(fade = false): void {
-    const src = this.player.state.current?.album.cover ?? "";
-    if (src === this.ambSrc) return;
-    this.ambSrc = src;
-    const amb = this.renderRoot.querySelector<HTMLElement>(".amb");
-    const canvas = amb?.querySelector<HTMLCanvasElement>(":scope > canvas:not(.xfade)");
-    const ctx = canvas?.getContext("2d");
-    if (!amb || !canvas || !ctx) return;
-    const draw = (img: HTMLImageElement | null, readable: boolean) => {
-      if (this.ambSrc !== src) return;
-      if (fade && canAnimate(canvas)) {
-        const old = canvas.cloneNode() as HTMLCanvasElement;
-        old.classList.add("xfade");
-        old.getContext("2d")?.drawImage(canvas, 0, 0);
-        canvas.after(old);
-        old
-          .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "ease-out", fill: "forwards" })
-          .finished.then(
-            () => old.remove(),
-            () => old.remove(),
-          );
-      }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      amb.toggleAttribute("data-empty", !img);
-      amb.style.removeProperty("--amb-dim");
-      amb.style.removeProperty("--amb-tint");
-      if (!img) return;
-      const mid = document.createElement("canvas");
-      mid.width = mid.height = 40;
-      const tiny = document.createElement("canvas");
-      tiny.width = 8;
-      tiny.height = 12;
-      const mctx = mid.getContext("2d", { willReadFrequently: true });
-      const tctx = tiny.getContext("2d");
-      if (!mctx || !tctx) return;
-      mctx.imageSmoothingQuality = tctx.imageSmoothingQuality = ctx.imageSmoothingQuality = "high";
-      mctx.drawImage(img, 0, 0, 40, 40);
-      tctx.drawImage(mid, 8, 4, 24, 32, 0, 0, tiny.width, tiny.height);
-      ctx.drawImage(tiny, 0, 0, canvas.width, canvas.height);
-      if (!readable) return;
-      try {
-        const css = getComputedStyle(amb);
-        const veil = parseVeil(css.getPropertyValue("--kite-amb-veil"));
-        const target = parseFloat(css.getPropertyValue("--kite-amb-target")) || 0.12;
-        const { luminance, tint } = palette(mctx.getImageData(0, 0, 40, 40).data, veil);
-        // 叠黑色 a 后各通道乘以 (1 - a),亮度约乘以 (1 - a)^2.2。
-        const dim = luminance > target ? 1 - (target / luminance) ** (1 / 2.2) : 0;
-        amb.style.setProperty("--amb-dim", String(Math.round(Math.min(dim, 0.7) * 100) / 100));
-        amb.style.setProperty("--amb-tint", tint);
-      } catch {
-        // 画布被跨域图片污染时读不到像素,只用默认的压暗。
-      }
-    };
-    if (!src) {
-      draw(null, false);
-      return;
-    }
-    // 先按跨域方式加载以便取色;图床不允许跨域时改用普通方式,只画背景。
-    const load = (cors: boolean) => {
-      const img = new Image();
-      if (cors) img.crossOrigin = "anonymous";
-      img.decoding = "async";
-      img.onload = () => draw(img, cors);
-      img.onerror = () => (cors ? load(false) : draw(null, false));
-      img.src = ambientUrl(src);
-    };
-    load(true);
-  }
-
   /** fly:卡片的封面沿弧线飞进播放器(横向先快后慢、纵向先慢后快)。 */
   private fly(d: FlyDetail): void {
     const kp = this.renderRoot.querySelector<HTMLElement>(".kp");
@@ -1402,53 +1326,4 @@ function insetFrom(inner: DOMRect, outer: DOMRect, radius: number): string {
   const b = outer.bottom - inner.bottom;
   const l = inner.left - outer.left;
   return `inset(${t}px ${r}px ${b}px ${l}px round ${radius}px)`;
-}
-
-/** ambientUrl 背景只需要很小的图:网易云图床支持 ?param=宽y高 缩略,其它地址原样使用。 */
-function ambientUrl(src: string): string {
-  if (!/(^|\.)music\.126\.net\//.test(src.replace(/^https?:\/\//, ""))) return src;
-  return src + (src.includes("?") ? "&" : "?") + "param=96y96";
-}
-
-/** parseVeil 读出薄雾的颜色与不透明度(rgba(...)),读不出来时当作没有薄雾。 */
-function parseVeil(value: string): [number, number, number, number] {
-  const m = value.match(/rgba?\(([^)]+)\)/);
-  const n = m?.[1]?.split(",").map((v) => parseFloat(v)) ?? [];
-  return n.length >= 3 ? [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1] : [0, 0, 0, 0];
-}
-
-/** palette 从 40×40 的像素里算叠上薄雾之后的平均相对亮度,以及右下四分之一的平均色(光斑颜色)。 */
-function palette(px: Uint8ClampedArray, veil: [number, number, number, number]): { luminance: number; tint: string } {
-  const lin = (c: number) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  let lum = 0;
-  let n = 0;
-  let tr = 0;
-  let tg = 0;
-  let tb = 0;
-  let tn = 0;
-  for (let y = 0; y < 40; y++) {
-    for (let x = 0; x < 40; x++) {
-      const i = (y * 40 + x) * 4;
-      const r = px[i] ?? 0;
-      const g = px[i + 1] ?? 0;
-      const b = px[i + 2] ?? 0;
-      const [vr, vg, vb, va] = veil;
-      lum +=
-        0.2126 * lin(r * (1 - va) + vr * va) +
-        0.7152 * lin(g * (1 - va) + vg * va) +
-        0.0722 * lin(b * (1 - va) + vb * va);
-      n++;
-      if (x >= 20 && y >= 20) {
-        tr += r;
-        tg += g;
-        tb += b;
-        tn++;
-      }
-    }
-  }
-  const avg = (c: number) => Math.round(c / Math.max(tn, 1));
-  return { luminance: lum / Math.max(n, 1), tint: `rgb(${avg(tr)}, ${avg(tg)}, ${avg(tb)})` };
 }
