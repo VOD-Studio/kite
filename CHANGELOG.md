@@ -20,6 +20,39 @@
 - 移除 AI Review 工作流及其专用配置。
 - 发布 PR 标题显式区分 kite / player;按真实合并结果阻止版本回退和跨产品覆盖,避免重复生成同一版本。
 
+## [0.9.0](https://github.com/VOD-Studio/kite/compare/v0.8.0...v0.9.0) (2026-12-26)
+
+
+### 新功能
+
+* **cli:** 新增 kite cloud 命令组(列表/详情/删除/匹配) ([3d0857d](https://github.com/VOD-Studio/kite/commit/3d0857d77c82f588f7bc91c6b06f644e9674e8f9)), refs [#30](https://github.com/VOD-Studio/kite/issues/30)
+* **netease:** 接入云盘域 Phase A 接口声明与模型解码 ([45db7e2](https://github.com/VOD-Studio/kite/commit/45db7e2881d4066765ebf55bc156d3a003f807ec)), refs [#30](https://github.com/VOD-Studio/kite/issues/30)
+* **netease:** 接入云盘域 Phase A(endpoint 声明与 kite cloud 命令) ([2bd6f70](https://github.com/VOD-Studio/kite/commit/2bd6f7075680665c71cc09857dd209ae0a943015))
+* **player:** 按需入口与单元素注册,hooks 不再带上界面 ([e8a8924](https://github.com/VOD-Studio/kite/commit/e8a89248a9b35d07606232d48b6884edece7bde8)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+* **proto:** 云盘域接入 gRPC 与 REST ([8610a42](https://github.com/VOD-Studio/kite/commit/8610a423109057fc6c3c44218aaa0a771a19ee7c))
+* **proto:** 云盘域接入 gRPC 与 REST ([10667e7](https://github.com/VOD-Studio/kite/commit/10667e759eeb6aa2506b1a063b1f842dc0de52a9)), refs [#30](https://github.com/VOD-Studio/kite/issues/30) [#34](https://github.com/VOD-Studio/kite/issues/34)
+* **proto:** 排行榜 / MV / 评论 / 主播电台提供 gRPC 与 REST ([efeba0d](https://github.com/VOD-Studio/kite/commit/efeba0ddbbc7b5db98a1903b04011343893c1d40))
+* **proto:** 排行榜 / MV / 评论 / 电台接入 gRPC 与 REST,修正写操作重试并拆分播放器入口 ([65d59a7](https://github.com/VOD-Studio/kite/commit/65d59a76c980d1ae921fd33908a796d9fdd85646))
+
+
+### 问题修复
+
+* **ci:** 修正 govulncheck 多模块解析、排除 Dockerfile.dev 并升级撤回 Rust 依赖 ([a43bcf3](https://github.com/VOD-Studio/kite/commit/a43bcf3062839a5a1b35cbe0a532fb9568559cb9))
+* **ci:** 兼容单漏洞命中多模块的 govulncheck 报告解析 ([0609620](https://github.com/VOD-Studio/kite/commit/0609620f28cffc0559667b470072e0991453e00d))
+* **deps:** 升级 Go 工具链与依赖,修复定时扫描报出的漏洞 ([0d41d49](https://github.com/VOD-Studio/kite/commit/0d41d49492621eb429e34d21b7c790ba7c5231e7)), refs [#142](https://github.com/VOD-Studio/kite/issues/142)
+* **netease:** 写操作不再自动重试,上游拒绝不再报成功 ([06c4e33](https://github.com/VOD-Studio/kite/commit/06c4e337d7e96f94152e7c2142074adfbf688025))
+
+
+### 代码重构
+
+* **server:** service 注册收敛为一张表,守护自动发现新 rpc ([8b26165](https://github.com/VOD-Studio/kite/commit/8b261656f1ad35e5858753f9d0c56b028e3253f7))
+
+
+### 构建与依赖
+
+* **deps:** 升级 Go 根模块依赖并适配 grpc-gateway、otel 与 go-redis 变更 ([fc0db60](https://github.com/VOD-Studio/kite/commit/fc0db60f53bf5f38008c75a0b202c9d853ac7c56))
+* **deps:** 升级 Go 根模块依赖并适配 grpc-gateway、otel 与 go-redis 变更 ([22c72af](https://github.com/VOD-Studio/kite/commit/22c72af4858eb476ee13afc23538692b7adbb6d4))
+
 ## [0.8.0](https://github.com/VOD-Studio/kite/compare/v0.7.1...v0.8.0) (2026-10-23)
 
 
