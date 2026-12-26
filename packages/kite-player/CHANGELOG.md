@@ -2,43 +2,6 @@
 
 All notable changes to `@violetjs/kite-player` are documented here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may include breaking changes.
 
-## Unreleased
-
-### Added
-
-- Entries that load only what they name: `/react/hooks` (core and hooks, no Lit or elements) and `/element/player`, `/element/track`, `/element/playlist` (register one element each). `/element` still registers all three.
-- `position="right | left | center"` places the bar, the panel and the queue on one side on desktop, with `--kite-width` for their shared width and `--kite-offset-x` / `--kite-offset-y` for the margins (`--kite-offset` still works). Phones keep the bottom edge.
-- `Track.quality` (optional): the best quality a track can play at; kite-server fills it on `/player/v1`. The cover shows a quality badge at `exhigh` and above, never for trial clips. Tapping the badge switches between high and standard quality and keeps playing from the same position; this needs the new optional `DataSource.streamUrl(track, quality)`, which the kite source implements with the stream's `quality` parameter. `PlayerState.highQuality`, `Player.setHighQuality()` and `Player.canSwitchQuality()` expose the setting, which is remembered with the queue. Turning it on lights up the cover's edge and slides the spec out from behind the label; turning it off shows dashes in the spec and tucks it back.
-- Trial-only tracks: `Track.trial` (optional, filled by the data source; how kite-server surfaces it on `/player/v1` is pending #103) marks a stream as a trial clip; it still plays instead of being gated by `playable` alone, the bar, the queue rows and the cards label it 「仅试听」, and the marker survives snapshot restore.
-- A neutral placeholder with a note wherever a cover is missing or fails to load (the bar, the panel, the lyrics header and the cards), colored by `--kite-ph-bg` and `--kite-ph-fg`.
-- On phones, the bar can be pulled up to open and the cover page pulled down to close, with the card following the finger; the cover and lyrics pages follow the finger too.
-
-### Changed
-
-- `/react` components reference only their own element, so bundlers drop the rest: hooks-only imports go from 41 to 5 KiB gzipped, `KitePlaylist` to 17, `KiteTrack` to 19 and `KitePlayer` to 36. Loading all three elements costs about 1.5 KiB more gzipped (same uncompressed size). Rendering a component now registers only its own element; import `/element` if you relied on the others being registered too.
-- The bar and panel share one desktop width. The panel itself morphs into the bar: the cover becomes the disc and its progress ring, the title and controls settle into bar layout, and the background and unscaled shadows gradually change from panel to glass throughout the motion. The real bar stays hidden until the panel lands, including while holding a phone drag at its endpoint. Button-triggered collapse eases out over 420ms; interrupting midway reverses from the current point.
-- Immersive mode closes with the collapse button at the top left or Esc; the separate exit button is gone.
-- Dragging the lyrics stops at the first and last line with a rubber band, keeps gliding after release, highlights the line at the anchor next to its time without a background block, and scrolls back to the current line after 2.5 seconds. Toggling translations fades them and moves the other lines in a wave around the current one. Translations use the same size as the original.
-- On touch screens, dragging the lyrics tucks the controls away and tapping the lyrics toggles them instead of seeking. Hover styles apply only to devices that can hover.
-- The background is the cover softened on a small canvas with two light spots and grain, dimmed per theme so white text stays readable; light and dark themes have their own glass for the bar and the sheet. Covers, the bar's disc and the background cross-fade on track changes.
-- The large track card puts the lyrics in the right column under the title, aligned with the bottom of the cover; narrow cards center the play controls.
-- Song tags (VIP, digital album, trial only) share one shape and differ only by color, in the queue and on the cards (`--kite-tag-*`).
-- Lower rendering cost: progress bars, the cover and the quality badge move with transforms, and per-frame text and word-progress writes are skipped when unchanged.
-
-### Fixed
-
-- Moving the player to another place in the page while the queue is open keeps its tab strip working: browsers without `ResizeObserver` follow window resizes again, and an interrupted tab scroll no longer blocks later alignment.
-- Keep the desktop bar and collapsed orb at the same 72px height, with shared disc padding and correct centering; phones retain their 58px height.
-- Keep bar text and controls in a full-width content layer while the shell folds into an orb, preventing controls from sliding over the disc. Left, center and right positions share a quick 280ms fold with a horizontal jelly-like squash and rebound settling within 360ms; height, bottom edge and anchor stay fixed, and the disc remains inside the capsule.
-- Cancel pending position restoration when changing tracks, replacing the audio source or destroying the player, so switching quality cannot seek a different track to the previous track's position.
-- Restore cover, disc and ambient images after a failed image request when the next track's artwork loads successfully.
-
-### Build and release
-
-- Validate a single packed tarball in an isolated consumer, covering TypeScript declarations, ESM, React SSR, bundling and Chromium interactions.
-- Publish the verified main-CI tarball through an independent player release PR and tag, without rebuilding during publication.
-- Upgrade Vitest, tsup and esbuild to remove the fixable vulnerabilities reported by the dependency audit.
-
 ## [0.4.2](https://github.com/VOD-Studio/kite/compare/player-v0.4.1...player-v0.4.2) (2026-10-28)
 
 
