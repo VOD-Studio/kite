@@ -118,8 +118,7 @@ func (s *SessionStore) Save(ctx context.Context, sess *session.Session) error {
 func (s *SessionStore) ListAll(ctx context.Context) ([]string, error) {
 	var userIDs []string
 	iter := s.rdb.Scan(ctx, 0, sessionKeyPrefix+"*", 100).Iterator()
-	for iter.Next(ctx) {
-		key := iter.Val()
+	for key := range iter.Vals(ctx) {
 		userID := strings.TrimPrefix(key, sessionKeyPrefix)
 		userIDs = append(userIDs, userID)
 	}
