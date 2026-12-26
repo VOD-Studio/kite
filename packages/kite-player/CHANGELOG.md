@@ -2,6 +2,33 @@
 
 All notable changes to `@violetjs/kite-player` are documented here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may include breaking changes.
 
+## [0.5.0](https://github.com/VOD-Studio/kite/compare/player-v0.4.2...player-v0.5.0) (2026-12-26)
+
+
+### 新功能
+
+* **player:** 按需入口与单元素注册,hooks 不再带上界面 ([e8a8924](https://github.com/VOD-Studio/kite/commit/e8a89248a9b35d07606232d48b6884edece7bde8)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+* **proto:** 排行榜 / MV / 评论 / 电台接入 gRPC 与 REST,修正写操作重试并拆分播放器入口 ([65d59a7](https://github.com/VOD-Studio/kite/commit/65d59a76c980d1ae921fd33908a796d9fdd85646))
+
+
+### 问题修复
+
+* **deps:** 升级 Go 工具链与依赖,修复定时扫描报出的漏洞 ([0d41d49](https://github.com/VOD-Studio/kite/commit/0d41d49492621eb429e34d21b7c790ba7c5231e7)), refs [#142](https://github.com/VOD-Studio/kite/issues/142)
+
+
+### 代码重构
+
+* **player:** 光感背景拆成独立控制器,补齐过期请求拦截与失败恢复 ([da1cb94](https://github.com/VOD-Studio/kite/commit/da1cb94f88af0fc52f36db6c5140bfee0276403f)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+* **player:** 拆出歌词、光感背景与面板过渡控制器 ([6484432](https://github.com/VOD-Studio/kite/commit/6484432556b2a557c7c228e465c52249472e2ee5))
+* **player:** 播放列表抽屉拆成独立控制器,自己管理资源 ([8376844](https://github.com/VOD-Studio/kite/commit/83768445f7c42697ec710e62827d9f92475ae1fb)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+* **player:** 歌词视图拆成独立控制器,统一管理计时器与惯性帧 ([735a9f8](https://github.com/VOD-Studio/kite/commit/735a9f8cbb6545721930a7f09939a428fb289599)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+* **player:** 面板展开收起与跟手手势拆成独立控制器,统一清理资源与滚动锁 ([5ad675a](https://github.com/VOD-Studio/kite/commit/5ad675a5768edf0b37dcd438b44c7b03a416ec1c)), refs [#154](https://github.com/VOD-Studio/kite/issues/154)
+
+
+### 构建与依赖
+
+* **deps:** bump the player-minor group across 1 directory with 3 updates ([#171](https://github.com/VOD-Studio/kite/issues/171)) ([215dd44](https://github.com/VOD-Studio/kite/commit/215dd44e56c9a66a95114c95cb5065d2571acbae))
+
 ## [0.4.2](https://github.com/VOD-Studio/kite/compare/player-v0.4.1...player-v0.4.2) (2026-10-28)
 
 
