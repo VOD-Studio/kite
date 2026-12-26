@@ -196,6 +196,20 @@ sys.exit(case["code"])
         self.assertEqual(self.stdout.count("report 模式不阻断"), 4)
         self.assertNotIn("::error::", self.stdout)
 
+    def test_report_mode_downgrades_multi_module_go_vulnerability(self):
+        self.scanners["go-root"] = fixture(
+            "Vulnerability #1: GO-2026-7052\n"
+            "    Found in: golang.org/x/net@v0.60.0\n"
+            "    Fixed in: golang.org/x/net@v0.64.0\n"
+            "    Found in: net/http@go1.26.10\n"
+            "    Fixed in: net/http@go1.26.12\n",
+            3,
+        )
+        self.invoke(("go",), mode="report")
+        self.assertIn("failed_scans=\n", self.output.read_text())
+        self.assertIn("report 模式不阻断", self.stdout)
+        self.assertNotIn("::error::", self.stdout)
+
     def test_report_mode_keeps_no_fix_advisory_visible(self):
         self.scanners["npm"] = fixture(npm_report((False,)), 1)
         self.invoke(("player",), advisory=True, mode="report")

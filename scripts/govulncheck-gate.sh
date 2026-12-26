@@ -23,17 +23,36 @@ if [ "$code" -ne 3 ]; then
 fi
 
 # 不根据本机 Go 版本猜测修复版是否可安装。报告缺失/格式变化也不得变绿。
+# 单个漏洞可能同时命中多个模块(如 stdlib + golang.org/x/net),出现多条 Fixed in: 行;
+# 按每个 Vulnerability # 块校验:至少 1 条 Fixed in:,且每条都必须是 N/A 或 pkg@version。
 counts=$(awk '
-  /^[[:space:]]*Vulnerability #[0-9]+:/ { vulnerabilities++ }
-  /^[[:space:]]*Fixed in:/ {
-    fixes++
-    if ($0 ~ /Fixed in:[[:space:]]*N\/A[[:space:]]*$/) advisory++
-    else if ($0 ~ /Fixed in:[[:space:]]*[^[:space:]]+@[^[:space:]]+[[:space:]]*$/) fixable++
+  function flush_vuln() {
+    if (vulnerabilities == 0) return
+    if (cur_fixes == 0) { invalid = 1; return }
+    if (cur_advisory > 0) advisory++
+    if (cur_fixable > 0) fixable++
   }
-  END { print vulnerabilities+0, fixes+0, advisory+0, fixable+0 }
+  /^[[:space:]]*Vulnerability #[0-9]+:/ {
+    flush_vuln()
+    vulnerabilities++
+    cur_fixes = 0; cur_advisory = 0; cur_fixable = 0
+    next
+  }
+  /^[[:space:]]*Fixed in:/ {
+    if (vulnerabilities == 0) { invalid = 1; next }
+    cur_fixes++
+    if ($0 ~ /Fixed in:[[:space:]]*N\/A[[:space:]]*$/) cur_advisory++
+    else if ($0 ~ /Fixed in:[[:space:]]*[^[:space:]]+@[^[:space:]]+[[:space:]]*$/) cur_fixable++
+    else invalid = 1
+  }
+  END {
+    flush_vuln()
+    if (vulnerabilities == 0) invalid = 1
+    print vulnerabilities+0, advisory+0, fixable+0, invalid+0
+  }
 ' <<<"$output")
-read -r vulnerabilities fixes advisory fixable <<<"$counts"
-if [ "$vulnerabilities" -eq 0 ] || [ "$vulnerabilities" -ne "$fixes" ] || [ "$fixes" -ne "$((advisory + fixable))" ]; then
+read -r vulnerabilities advisory fixable invalid <<<"$counts"
+if [ "$invalid" -ne 0 ] || [ "$vulnerabilities" -eq 0 ] || [ "$((advisory + fixable))" -eq 0 ]; then
   echo '::error::govulncheck 漏洞报告不完整或无法识别,拒绝降级'
   exit 1
 fi
