@@ -161,7 +161,7 @@ func NewRootCommand() *cobra.Command {
 		album.NewCommand(k),
 		artist.NewCommand(k),
 		playlist.NewCommand(k),
-		cloud.NewCommand(k),   // 云盘域 Phase A(#30):云盘歌曲列表/详情/删除/匹配
+		cloud.NewCommand(k),   // 云盘域(#30):云盘歌曲列表/详情/删除/匹配
 		comment.NewCommand(k), // 评论域(#28):评论列表/热评 + 写操作
 		mv.NewCommand(k),
 	} {

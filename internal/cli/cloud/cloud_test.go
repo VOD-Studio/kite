@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,10 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/cli/kit"
 	"github.com/VOD-Studio/kite/internal/netease/engine"
-	"github.com/VOD-Studio/kite/internal/netease/model"
 )
 
 func newTestKit(t *testing.T, baseURL string) (*kit.Kit, *bytes.Buffer) {
@@ -44,17 +44,19 @@ func TestNewCommand_StructureAndAnnotations(t *testing.T) {
 	require.Equal(t, "cloud", cmd.Name())
 	require.NotEmpty(t, cmd.Short)
 
-	subNames := make(map[string]bool)
+	wantRPCs := map[string][]string{
+		"list":   {"CloudService/GetCloudSongs"},
+		"detail": {"CloudService/GetCloudSongDetail"},
+		"del":    {"CloudService/DeleteCloudSongs"},
+		"match":  {"CloudService/MatchCloudSong"},
+	}
+	gotRPCs := make(map[string][]string)
 	for _, sub := range cmd.Commands() {
-		subNames[sub.Name()] = true
 		val, annotated := sub.Annotations[kit.RpcsAnnotationKey]
 		require.True(t, annotated, "子命令 %s 缺少 rpc 注解", sub.Name())
-		require.Empty(t, val, "Phase A 子命令 %s 注解应为空串", sub.Name())
+		gotRPCs[sub.Name()] = kit.ParseRpcs(val)
 	}
-	require.True(t, subNames["list"])
-	require.True(t, subNames["detail"])
-	require.True(t, subNames["del"])
-	require.True(t, subNames["match"])
+	require.Equal(t, wantRPCs, gotRPCs)
 }
 
 func TestResolveSongIDs(t *testing.T) {
@@ -103,7 +105,7 @@ func TestListCmd(t *testing.T) {
 		require.ErrorIs(t, newTestCmd(k, "list").Execute(), kit.ErrNotLogin)
 	})
 
-	t.Run("JSON 渲染与请求路径", func(t *testing.T) {
+	t.Run("protojson 渲染与请求路径", func(t *testing.T) {
 		t.Setenv("NETEASE_COOKIE", "MUSIC_U=cloud-test")
 
 		var gotPath string
@@ -127,12 +129,12 @@ func TestListCmd(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 		require.Equal(t, "/weapi/v1/cloud/get", gotPath)
 
-		var got model.CloudSongPage
-		require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-		require.Equal(t, int64(1), got.Count)
-		require.Equal(t, int64(1048576), got.Size)
-		require.Len(t, got.Songs, 1)
-		require.Equal(t, "夜曲", got.Songs[0].SongName)
+		var got mmpb.GetCloudSongsResponse
+		require.NoError(t, protojson.Unmarshal(out.Bytes(), &got))
+		require.Equal(t, int64(1), got.GetCount())
+		require.Equal(t, int64(1048576), got.GetSize())
+		require.Len(t, got.GetSongs(), 1)
+		require.Equal(t, "夜曲", got.GetSongs()[0].GetSongName())
 	})
 }
 
@@ -157,11 +159,11 @@ func TestDetailCmd(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 	require.Equal(t, "/weapi/v1/cloud/get/byids", gotPath)
 
-	var got model.CloudSongDetailResult
-	require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-	require.Len(t, got.Songs, 1)
-	require.Equal(t, int64(77), got.Songs[0].SongID)
-	require.Equal(t, []int64{88}, got.FailSongIDs)
+	var got mmpb.GetCloudSongDetailResponse
+	require.NoError(t, protojson.Unmarshal(out.Bytes(), &got))
+	require.Len(t, got.GetSongs(), 1)
+	require.Equal(t, int64(77), got.GetSongs()[0].GetSongId())
+	require.Equal(t, []int64{88}, got.GetFailSongIds())
 }
 
 func TestDelCmd_SafetyAndExecution(t *testing.T) {
@@ -209,9 +211,9 @@ func TestDelCmd_SafetyAndExecution(t *testing.T) {
 		require.NoError(t, newTestCmd(k, "del", "--ids", "123,456").Execute())
 		require.Equal(t, []string{"/weapi/cloud/del", "/weapi/cloud/del"}, paths)
 
-		var got model.CloudDeleteResult
-		require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-		require.Equal(t, []int64{123, 456}, got.SuccIDs)
+		var got mmpb.DeleteCloudSongsResponse
+		require.NoError(t, protojson.Unmarshal(out.Bytes(), &got))
+		require.Equal(t, []int64{123, 456}, got.GetSuccIds())
 	})
 }
 
@@ -266,10 +268,10 @@ func TestMatchCmd_SafetyAndUIDResolution(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 		require.Equal(t, []string{"/weapi/cloud/user/song/match"}, paths)
 
-		var got model.CloudMatchResult
-		require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-		require.NotNil(t, got.Song)
-		require.Equal(t, "晴天", got.Song.SongName)
+		var got mmpb.MatchCloudSongResponse
+		require.NoError(t, protojson.Unmarshal(out.Bytes(), &got))
+		require.NotNil(t, got.GetSong())
+		require.Equal(t, "晴天", got.GetSong().GetSongName())
 	})
 
 	t.Run("省略 --uid 时自动通过 LoginStatus 获取 uid", func(t *testing.T) {
@@ -297,9 +299,9 @@ func TestMatchCmd_SafetyAndUIDResolution(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 		require.Equal(t, []string{"/weapi/w/nuser/account/get", "/weapi/cloud/user/song/match"}, paths)
 
-		var got model.CloudMatchResult
-		require.NoError(t, json.Unmarshal(out.Bytes(), &got))
-		require.Nil(t, got.Song)
+		var got mmpb.MatchCloudSongResponse
+		require.NoError(t, protojson.Unmarshal(out.Bytes(), &got))
+		require.Nil(t, got.GetSong())
 	})
 
 	t.Run("LoginStatus 拿不到 uid 返回 ErrNotLogin", func(t *testing.T) {
@@ -322,14 +324,14 @@ func TestHumanRenderers(t *testing.T) {
 	t.Run("list 含配额与回退字段", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		renderCloudListHuman(&buf, &model.CloudSongPage{
+		renderCloudListHuman(&buf, &mmpb.GetCloudSongsResponse{
 			Count:   2,
 			Size:    524288000,
 			MaxSize: 107374182400,
 			HasMore: true,
-			Songs: []*model.CloudSong{
+			Songs: []*mmpb.CloudSong{
 				{
-					SongID:    1001,
+					SongId:    1001,
 					SongName:  "晴天",
 					Artist:    "周杰伦",
 					Album:     "叶惠美",
@@ -337,13 +339,13 @@ func TestHumanRenderers(t *testing.T) {
 					AddTimeMs: 1700000000000,
 				},
 				{
-					SongID:   1002,
+					SongId:   1002,
 					FileName: "local-demo.mp3",
 					FileSize: 2048,
-					SimpleSong: &model.CloudSimpleSong{
+					SimpleSong: &mmpb.Song{
 						Name:    "曲库名",
-						Artists: []*model.CloudArtist{{Name: "歌手A"}, {Name: "歌手B"}},
-						Album:   &model.CloudAlbum{Name: "专辑X"},
+						Artists: []*mmpb.Artist{{Name: "歌手A"}, {Name: "歌手B"}},
+						Album:   &mmpb.Album{Name: "专辑X"},
 					},
 				},
 			},
@@ -360,7 +362,7 @@ func TestHumanRenderers(t *testing.T) {
 	t.Run("list 空列表", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		renderCloudListHuman(&buf, &model.CloudSongPage{Size: 0, MaxSize: 1073741824})
+		renderCloudListHuman(&buf, &mmpb.GetCloudSongsResponse{Size: 0, MaxSize: 1073741824})
 		require.Contains(t, buf.String(), "云盘暂无歌曲")
 		require.Contains(t, buf.String(), "1.0 GB")
 	})
@@ -368,11 +370,11 @@ func TestHumanRenderers(t *testing.T) {
 	t.Run("detail 含失败 ID", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		renderCloudDetailHuman(&buf, &model.CloudSongDetailResult{
-			Songs: []*model.CloudSong{
-				{SongID: 77, SongName: "稻香", Artist: "周杰伦", Album: "魔杰座", FileName: "dx.flac", FileSize: 20971520, Bitrate: 999, AddTimeMs: 1700000000000},
+		renderCloudDetailHuman(&buf, &mmpb.GetCloudSongDetailResponse{
+			Songs: []*mmpb.CloudSong{
+				{SongId: 77, SongName: "稻香", Artist: "周杰伦", Album: "魔杰座", FileName: "dx.flac", FileSize: 20971520, Bitrate: 999, AddTimeMs: 1700000000000},
 			},
-			FailSongIDs: []int64{88, 99},
+			FailSongIds: []int64{88, 99},
 		})
 		out := buf.String()
 		require.Contains(t, out, "songId: 77")
@@ -383,29 +385,29 @@ func TestHumanRenderers(t *testing.T) {
 	t.Run("del 成功与部分失败", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		renderCloudDeleteHuman(&buf, []int64{1, 2}, &model.CloudDeleteResult{SuccIDs: []int64{1}, FailIDs: []int64{2}})
+		renderCloudDeleteHuman(&buf, []int64{1, 2}, &mmpb.DeleteCloudSongsResponse{SuccIds: []int64{1}, FailIds: []int64{2}})
 		require.Contains(t, buf.String(), "已从云盘删除 1 首歌曲(1)")
 		require.Contains(t, buf.String(), "删除失败 1 首(2)")
 
 		buf.Reset()
-		renderCloudDeleteHuman(&buf, []int64{3}, &model.CloudDeleteResult{})
+		renderCloudDeleteHuman(&buf, []int64{3}, &mmpb.DeleteCloudSongsResponse{})
 		require.Contains(t, buf.String(), "已从云盘删除 1 首歌曲(3)")
 	})
 
 	t.Run("match 匹配与取消匹配", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		renderCloudMatchHuman(&buf, 555, 666, &model.CloudMatchResult{
-			Song: &model.CloudSong{SongID: 555, SongName: "七里香", Artist: "周杰伦"},
+		renderCloudMatchHuman(&buf, 555, 666, &mmpb.MatchCloudSongResponse{
+			Song: &mmpb.CloudSong{SongId: 555, SongName: "七里香", Artist: "周杰伦"},
 		})
 		require.Contains(t, strings.TrimSpace(buf.String()), "已匹配云盘歌曲 555: 七里香 - 周杰伦")
 
 		buf.Reset()
-		renderCloudMatchHuman(&buf, 555, 0, &model.CloudMatchResult{})
+		renderCloudMatchHuman(&buf, 555, 0, &mmpb.MatchCloudSongResponse{})
 		require.Contains(t, buf.String(), "已取消云盘歌曲 555 的信息匹配")
 
 		buf.Reset()
-		renderCloudMatchHuman(&buf, 555, 666, &model.CloudMatchResult{})
+		renderCloudMatchHuman(&buf, 555, 666, &mmpb.MatchCloudSongResponse{})
 		require.Contains(t, buf.String(), "已将云盘歌曲 555 匹配到曲库歌曲 666")
 	})
 }

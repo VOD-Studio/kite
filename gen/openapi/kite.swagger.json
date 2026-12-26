@@ -22,6 +22,10 @@
       "description": "AuthService 提供登录认证能力。"
     },
     {
+      "name": "CloudService",
+      "description": "CloudService 提供音乐云盘歌曲的查询、删除与曲库信息匹配。"
+    },
+    {
       "name": "CommentService",
       "description": "CommentService 提供评论的查询与写操作。"
     },
@@ -999,6 +1003,150 @@
         },
         "tags": [
           "AuthService"
+        ]
+      }
+    },
+    "/api/v1/cloud/songs": {
+      "get": {
+        "summary": "GetCloudSongs 分页获取当前登录账号的云盘歌曲列表(需登录态)。",
+        "operationId": "CloudService_GetCloudSongs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetCloudSongsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "description": "每页数量(\u003c=0 时默认 30)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "offset",
+            "description": "偏移量(\u003e=0)。",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "CloudService"
+        ]
+      }
+    },
+    "/api/v1/cloud/songs/delete": {
+      "post": {
+        "summary": "DeleteCloudSongs 批量删除云盘歌曲(写操作,不可恢复,需登录态)。",
+        "operationId": "CloudService_DeleteCloudSongs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DeleteCloudSongsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1DeleteCloudSongsRequest"
+            }
+          }
+        ],
+        "tags": [
+          "CloudService"
+        ]
+      }
+    },
+    "/api/v1/cloud/songs/detail": {
+      "get": {
+        "summary": "GetCloudSongDetail 按 ID 批量获取云盘歌曲详情(需登录态)。\nREST 侧通过重复查询参数传递多个 ID(如 ?song_ids=101\u0026song_ids=202)。",
+        "operationId": "CloudService_GetCloudSongDetail",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetCloudSongDetailResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "songIds",
+            "description": "云盘歌曲 ID 列表(必填,每项 \u003e0)。",
+            "in": "query",
+            "required": false,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "int64"
+            },
+            "collectionFormat": "multi"
+          }
+        ],
+        "tags": [
+          "CloudService"
+        ]
+      }
+    },
+    "/api/v1/cloud/songs/match": {
+      "post": {
+        "summary": "MatchCloudSong 将云盘歌曲匹配到官方曲库以修正封面、歌词与元数据(写操作,需登录态)。\nadjust_song_id 传 0 表示取消匹配。",
+        "operationId": "CloudService_MatchCloudSong",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1MatchCloudSongResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1MatchCloudSongRequest"
+            }
+          }
+        ],
+        "tags": [
+          "CloudService"
         ]
       }
     },
@@ -4280,6 +4428,70 @@
       },
       "title": "ChorusTime 响应。"
     },
+    "v1CloudSong": {
+      "type": "object",
+      "properties": {
+        "songId": {
+          "type": "string",
+          "format": "int64",
+          "title": "云盘歌曲 ID。"
+        },
+        "songName": {
+          "type": "string",
+          "title": "歌曲名(云盘原始标签)。"
+        },
+        "artist": {
+          "type": "string",
+          "title": "歌手名(云盘原始标签)。"
+        },
+        "album": {
+          "type": "string",
+          "title": "专辑名(云盘原始标签)。"
+        },
+        "fileName": {
+          "type": "string",
+          "title": "上传文件名。"
+        },
+        "fileSize": {
+          "type": "string",
+          "format": "int64",
+          "title": "文件大小(字节)。"
+        },
+        "bitrate": {
+          "type": "string",
+          "format": "int64",
+          "title": "码率(kbps)。"
+        },
+        "addTimeMs": {
+          "type": "string",
+          "format": "int64",
+          "title": "上传时间(毫秒时间戳)。"
+        },
+        "cover": {
+          "type": "integer",
+          "format": "int32",
+          "title": "封面标记。"
+        },
+        "coverId": {
+          "type": "string",
+          "title": "封面 ID。"
+        },
+        "lyricId": {
+          "type": "string",
+          "title": "歌词 ID。"
+        },
+        "version": {
+          "type": "integer",
+          "format": "int32",
+          "title": "版本号。"
+        },
+        "simpleSong": {
+          "$ref": "#/definitions/v1Song",
+          "title": "关联的曲库歌曲信息(未匹配或上游未返回时为空)。"
+        }
+      },
+      "title": "CloudSong 是云盘中的单首歌曲。"
+    },
     "v1Comment": {
       "type": "object",
       "properties": {
@@ -4468,6 +4680,42 @@
         }
       },
       "title": "DefaultKeyword 响应。"
+    },
+    "v1DeleteCloudSongsRequest": {
+      "type": "object",
+      "properties": {
+        "songIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "int64"
+          },
+          "title": "待删除的云盘歌曲 ID 列表(必填,每项 \u003e0)。"
+        }
+      },
+      "title": "DeleteCloudSongs 请求(/weapi/cloud/del)。"
+    },
+    "v1DeleteCloudSongsResponse": {
+      "type": "object",
+      "properties": {
+        "succIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "int64"
+          },
+          "title": "删除成功的歌曲 ID。"
+        },
+        "failIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "int64"
+          },
+          "title": "删除失败的歌曲 ID。"
+        }
+      },
+      "title": "DeleteCloudSongs 响应。"
     },
     "v1DeleteCommentResponse": {
       "type": "object",
@@ -4846,6 +5094,66 @@
       },
       "title": "GetArtist 响应。"
     },
+    "v1GetCloudSongDetailResponse": {
+      "type": "object",
+      "properties": {
+        "songs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1CloudSong"
+          },
+          "title": "查到的云盘歌曲。"
+        },
+        "failSongIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "int64"
+          },
+          "title": "未查到的歌曲 ID。"
+        }
+      },
+      "title": "GetCloudSongDetail 响应。"
+    },
+    "v1GetCloudSongsResponse": {
+      "type": "object",
+      "properties": {
+        "songs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1CloudSong"
+          },
+          "title": "本页云盘歌曲。"
+        },
+        "count": {
+          "type": "string",
+          "format": "int64",
+          "title": "云盘歌曲总数。"
+        },
+        "size": {
+          "type": "string",
+          "format": "int64",
+          "title": "已用空间(字节)。"
+        },
+        "maxSize": {
+          "type": "string",
+          "format": "int64",
+          "title": "总配额(字节)。"
+        },
+        "hasMore": {
+          "type": "boolean",
+          "title": "是否还有下一页。"
+        },
+        "upgradeSign": {
+          "type": "integer",
+          "format": "int32",
+          "title": "扩容标识。"
+        }
+      },
+      "title": "GetCloudSongs 响应。"
+    },
     "v1GetDailyRecommendResponse": {
       "type": "object",
       "properties": {
@@ -5194,6 +5502,37 @@
         }
       },
       "title": "歌词信息。"
+    },
+    "v1MatchCloudSongRequest": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "format": "int64",
+          "title": "当前用户 ID(必填,\u003e0)。"
+        },
+        "songId": {
+          "type": "string",
+          "format": "int64",
+          "title": "云盘歌曲 ID(必填,\u003e0)。"
+        },
+        "adjustSongId": {
+          "type": "string",
+          "format": "int64",
+          "title": "目标曲库歌曲 ID(\u003e=0;0 表示取消匹配)。"
+        }
+      },
+      "title": "MatchCloudSong 请求(/weapi/cloud/user/song/match)。"
+    },
+    "v1MatchCloudSongResponse": {
+      "type": "object",
+      "properties": {
+        "song": {
+          "$ref": "#/definitions/v1CloudSong",
+          "title": "匹配后的云盘歌曲信息(取消匹配或上游未回传时为空)。"
+        }
+      },
+      "title": "MatchCloudSong 响应。"
     },
     "v1Mv": {
       "type": "object",

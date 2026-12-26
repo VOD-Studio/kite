@@ -116,6 +116,12 @@ var services = []serviceBinding{
 		},
 		mmpb.RegisterDjRadioServiceHandlerFromEndpoint,
 	},
+	{
+		func(s *grpc.Server, eng *engine.Engine) {
+			mmpb.RegisterCloudServiceServer(s, service.NewCloudServer(eng))
+		},
+		mmpb.RegisterCloudServiceHandlerFromEndpoint,
+	},
 }
 
 // Options 是服务的运行参数。

@@ -109,7 +109,7 @@
 
 ## 接口覆盖
 
-proto 已建模的 RPC 全部接入 CLI,数量以 `proto/` 为准(上游蓝图约 357)。排行榜(#29)、MV(#32)、评论(#28)、主播电台(#33)已完成 endpoint + CLI + proto/REST,TUI 视图随 PRD-0016;未建模的是云盘(#30)与签到 / 云贝(#31),由 issue #34 统一追踪。开工走「grilling → PRD → 分支」流程。接口增长受 `rpc_guard_test.go` 守护:新增 rpc 必须接 CLI 或显式登记。
+proto 已建模的 RPC 全部接入 CLI,数量以 `proto/` 为准(上游蓝图约 357)。排行榜(#29)、MV(#32)、评论(#28)、主播电台(#33)、云盘(#30,不含上传)已完成 endpoint + CLI + proto/REST,TUI 视图随 PRD-0016;未建模的是签到 / 云贝(#31),由 issue #34 统一追踪。开工走「grilling → PRD → 分支」流程。接口增长受 `rpc_guard_test.go` 守护:新增 rpc 必须接 CLI 或显式登记。
 
 ## 不做清单(明确排除)
 
