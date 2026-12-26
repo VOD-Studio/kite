@@ -1,13 +1,13 @@
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { classMap } from "lit/directives/class-map.js";
-import { guard } from "lit/directives/guard.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { keyed } from "lit/directives/keyed.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { firstSungIndex, formatTime, lineUnits, wordProgress } from "../core/lyrics";
+import { firstSungIndex, formatTime } from "../core/lyrics";
 import { modeLabels, type Player } from "../core/player";
-import type { Lyrics, PlayerState, Quality, Track } from "../core/types";
-import { blob, coverPh, eq, icons } from "./icons";
+import type { PlayerState, Quality, Track } from "../core/types";
+import { blob, coverPh, icons } from "./icons";
+import { LyricsView } from "./lyrics-view";
 import {
   apply as applyMorph,
   clear as clearMorph,
@@ -25,6 +25,7 @@ import {
   artists,
   canAnimate,
   canPlay,
+  clamp,
   type FlyDetail,
   flyEvent,
   type OpenDetail,
@@ -33,23 +34,15 @@ import {
   openEvent,
   openQueueEvent,
   playerFor,
-  readFlag,
   toastEvent,
-  writeFlag,
 } from "./util";
 
 type Mode = "bar" | "orb" | "open";
 type View = "cover" | "lyrics";
 type Position = "left" | "center" | "right";
-/** 歌词行怎么移到新位置:瞬间、跟随(无错开)、换句的逐行波浪、以当前句为中心向两侧错开(翻译开关)。 */
-type Motion = "instant" | "follow" | "wave" | "center";
 
-/** 换句时每往下一行多晚 35ms 开始移动,形成逐行错开的波浪。 */
-const lyricStagger = 35;
 /** 歌词页没有操作多久后隐藏播放控制:桌面鼠标一动就回来,所以短一些;手机要点歌词才回来。 */
 const idleDelay = { desktop: 3000, mobile: 5000 };
-/** 手动拖动歌词后多久回到当前行。 */
-const resumeDelay = 2500;
 /** 向下滚动多少像素后收起为圆形。 */
 const collapseScroll = 24;
 /** 手指移动多少像素后判定为拖动(之前算点按)。 */
@@ -70,12 +63,6 @@ try {
 }
 /** 上拉展开 / 下拉收起:松手时甩动速度超过它(px/ms)就按方向完成,不看拖了多远。 */
 const pullSpeed = 0.5;
-/** 歌词拖过首句 / 末句之后的跟手比例与最多能拖出去多远。 */
-const rubberRatio = 0.35;
-const rubberMax = 80;
-/** 拖歌词松手后的惯性:速度按这个时间常数(ms)指数衰减,最多滑这么久。 */
-const flingTau = 325;
-const flingMax = 1200;
 
 /**
  * 封面左下角的音质标签(参考网易云):[音质名, 规格]。只有极高及以上才标,标准音质、试听片段、没有信息时不显示。
@@ -92,15 +79,12 @@ function qualityBadge(t: Track | null | undefined): [string, string] | null {
   return qualityBadges[t.quality] ?? null;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
 interface Ui {
   mode: Mode;
   view: View;
   immersive: boolean;
   idle: boolean;
   mobile: boolean;
-  trans: boolean;
   /** 面板是否在 DOM 里显示(收起动画结束后才隐藏,所以不等于 mode === "open")。 */
   stageShown: boolean;
   toastText: string;
@@ -150,7 +134,6 @@ export class KitePlayerElement extends LitElement {
     immersive: false,
     idle: false,
     mobile: false,
-    trans: readFlag("kite-player:trans", true),
     stageShown: false,
     toastText: "",
     toastOn: false,
@@ -170,14 +153,16 @@ export class KitePlayerElement extends LitElement {
     cycleMode: () => this.cycleMode(false),
     onClose: () => this.resetIdle(),
   });
+  /** 歌词视图:行测量、高亮、逐字进度、拖动惯性与自动回位都由它自己管理。 */
+  private lyrics = new LyricsView(this, {
+    root: () => this.renderRoot,
+    player: () => this.player,
+    isOpen: () => this.ui.mode === "open",
+    isLyricsVisible: () => this.ui.view === "lyrics" || this.ui.immersive,
+    isImmersive: () => this.ui.immersive,
+  });
   /** initial 属性只在首次挂载生效一次;重连不重置用户已切换的形态。 */
   private bootstrapped = false;
-  private lineEls: HTMLElement[] = [];
-  private unitEls: HTMLElement[][] = [];
-  private unitValues: number[] = [];
-  private tops: number[] = [];
-  private lastLine = -1;
-  private manual = { active: false, offset: 0, startOffset: 0 };
   /**
    * 面板上的一次触摸手势:先按移动方向定轴,横向拖动翻页(封面 ↔ 歌词,跟手),
    * 在歌词上纵向拖动是手动滚歌词,没移动就是点按。
@@ -218,13 +203,11 @@ export class KitePlayerElement extends LitElement {
   private barPress = { pointer: -1, x: 0, y: 0 };
   /** 每次显示 / 收起面板加一,过期的收起回调据此放弃。 */
   private stageToken = 0;
-  private momentum = 0;
   /** 拖动或点按已经处理过时,吞掉随后的 click,避免松手处的按钮再触发一次。 */
   private swallowClick = false;
   private morphing: Animation[] = [];
   private ambSrc = "";
-  private hintLine = -1;
-  private timers = { idle: 0, resume: 0, toast: 0, tip: 0, swallow: 0 };
+  private timers = { idle: 0, toast: 0, tip: 0, swallow: 0 };
   private scrollState = { last: 0, acc: 0 };
   private scrollLocked = false;
 
@@ -294,13 +277,14 @@ export class KitePlayerElement extends LitElement {
     await this.updateComplete;
     this.measureCover();
     this.paintAmbient();
-    requestAnimationFrame(() => this.layoutLines());
+    this.lyrics.scheduleLayout();
   }
 
   /** hideStage 收起动画结束后把面板移出页面。 */
   private hideStage(): void {
     this.cancelMorph();
     clearMorph(this.morphParts);
+    this.lyrics.resetManual();
     this.patch({ immersive: false, stageShown: false });
     this.unlockScroll();
   }
@@ -558,7 +542,7 @@ export class KitePlayerElement extends LitElement {
       data-pm=${s.mode}
       data-device=${ui.mobile ? "mobile" : "desktop"}
       data-pos=${this.position === "left" || this.position === "center" ? this.position : "right"}
-      ?data-trans=${ui.trans}
+      ?data-trans=${this.lyrics.showTrans}
       ?data-immersive=${ui.immersive}
       ?data-stage=${ui.stageShown}
       ?data-idle=${ui.idle}
@@ -609,9 +593,7 @@ export class KitePlayerElement extends LitElement {
       .filter(Boolean)
       .join(" · ");
     const badge = qualityBadge(t);
-    const lyr = s.lyrics;
-    const empty = !lyr || lyr.instrumental || lyr.lines.length === 0;
-    const chorus = lyr?.chorus[0];
+    const chorus = s.lyrics?.chorus[0];
     const chorusStyle =
       chorus && s.duration > 0
         ? {
@@ -649,12 +631,8 @@ export class KitePlayerElement extends LitElement {
           </section>
           <section class="page page-lyrics">
             <button class="head to-cover" aria-label="返回封面" @click=${this.toCover}><span class="head-title ell">${t?.title ?? ""}</span><span class="head-sub ell">${who}</span></button>
-            <div class="lyrics" part="lyrics" @wheel=${{ handleEvent: (e: WheelEvent) => this.onLyricsWheel(e), passive: false }}>
-              <div class="lines" role="list" @click=${this.onLineClick}>${guard([lyr], () => renderLines(lyr))}</div>
-              <div class="lyr-empty" ?hidden=${!empty}>${eq}<span class="lyr-empty-text">${empty ? this.emptyText(s) : ""}</span></div>
-              <button class="seek" aria-label="跳到这一句" @click=${this.seekToHint}>${icons.play}<span></span></button>
-            </div>
-            <button class="ib trans-btn lyr-trans" aria-label="显示翻译" aria-pressed=${String(ui.trans)} @click=${this.toggleTrans}>${icons.lyric}</button>
+            ${this.lyrics.render(s)}
+            <button class="ib trans-btn lyr-trans" aria-label="显示翻译" aria-pressed=${String(this.lyrics.showTrans)} @click=${this.lyrics.toggleTrans}>${icons.lyric}</button>
           </section>
         </div>
         <button class="cover" aria-label=${ui.view === "cover" ? "查看歌词" : "返回封面"} ?data-badge=${!!badge} @click=${this.onCoverClick}>
@@ -693,7 +671,7 @@ export class KitePlayerElement extends LitElement {
           </div>
           <div class="extra">
             <button class="ib chorus-btn" aria-label="从副歌开始" ?disabled=${!chorus} @click=${this.playChorus}>${icons.wave}</button>
-            <button class="ib trans-btn" aria-label="显示翻译" aria-pressed=${String(ui.trans)} @click=${this.toggleTrans}>${icons.lyric}</button>
+            <button class="ib trans-btn" aria-label="显示翻译" aria-pressed=${String(this.lyrics.showTrans)} @click=${this.lyrics.toggleTrans}>${icons.lyric}</button>
           </div>
           <div class=${classMap({ tip: true, on: ui.tipOn })}>${ui.tipText}</div>
         </div>
@@ -794,14 +772,7 @@ export class KitePlayerElement extends LitElement {
     return line || artists(s.current);
   }
 
-  private emptyText(s: PlayerState): string {
-    const lyr = s.lyrics;
-    if (!s.current) return "";
-    if (!lyr) return s.lyricsStatus === "failed" ? "歌词暂时加载不了" : "歌词加载中…";
-    return lyr.instrumental ? "纯音乐,请安静欣赏" : "暂无歌词";
-  }
-
-  /** updated:模板更新之后的命令式部分——歌词行的位置、进度条、提示。 */
+  /** updated:模板更新之后的命令式部分——封面淡入、进度条、提示。 */
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
     const s = this.s;
@@ -809,8 +780,6 @@ export class KitePlayerElement extends LitElement {
     this.shown = s;
     if (changed.has("playlists")) this.queue.reload();
     if (!prev || s.current !== prev.current) {
-      this.lastLine = -1;
-      this.endManual(false);
       // 换歌时封面交叉淡化(参考网易云:标题立即换,封面约 300ms 淡入);音质标签换了就重新展开。
       const old = prev?.current;
       if (old) {
@@ -830,15 +799,6 @@ export class KitePlayerElement extends LitElement {
         this.setPct(pct);
         this.q<HTMLInputElement>(".progress input").value = String(Math.round(pct * 1000));
       }
-    }
-    if (!prev || s.lyrics !== prev.lyrics || s.lyricsStatus !== prev.lyricsStatus) {
-      this.lineEls = [...this.renderRoot.querySelectorAll<HTMLElement>(".lines .line")];
-      this.unitEls = this.lineEls.map((el) => [...el.querySelectorAll<HTMLElement>(".u")]);
-      this.unitValues = [];
-      this.lastLine = -1;
-      this.layoutLines();
-    } else if (s.lyricIndex !== prev.lyricIndex) {
-      this.positionLines("wave");
     }
     if (prev && s.playing !== prev.playing && !s.playing) this.resetIdle();
     if (prev && s.error && s.error !== prev.error) this.toast(s.error.message);
@@ -900,7 +860,7 @@ export class KitePlayerElement extends LitElement {
       return;
     const onLyrics = !!target.closest(".lyrics") && (this.ui.view === "lyrics" || this.ui.immersive);
     // 正在惯性滑行的歌词被按住就停下。
-    if (onLyrics) cancelAnimationFrame(this.momentum);
+    if (onLyrics) this.lyrics.stopInertia();
     this.gesture = {
       pointer: e.pointerId,
       x: e.clientX,
@@ -952,7 +912,7 @@ export class KitePlayerElement extends LitElement {
         return;
       }
       // 沉浸模式没有分页;纵向只在歌词上有意义。
-      if ((g.axis === "x" && this.ui.immersive) || (g.axis === "y" && !(g.onLyrics && this.lineEls.length))) {
+      if ((g.axis === "x" && this.ui.immersive) || (g.axis === "y" && !(g.onLyrics && this.lyrics.hasLines))) {
         g.pointer = -1;
         return;
       }
@@ -960,8 +920,7 @@ export class KitePlayerElement extends LitElement {
       if (g.axis === "x") {
         stage.classList.add("paging");
       } else {
-        this.beginManual();
-        this.manual.startOffset = this.manual.offset;
+        this.lyrics.startDrag();
         this.hideControls();
       }
     }
@@ -978,9 +937,7 @@ export class KitePlayerElement extends LitElement {
       g.pg = clamp(g.from - dx / g.width, 0, 1);
       for (const el of this.pagingParts()) el.style.setProperty("--kite-pg", String(g.pg));
     } else {
-      // 首句到末句都能停在锚点;再往外拖有阻力,最多拖出去 80px。
-      this.manual.offset = this.rubber(this.manual.startOffset + dy);
-      this.positionLines("instant");
+      this.lyrics.drag(dy);
     }
   };
 
@@ -1001,14 +958,15 @@ export class KitePlayerElement extends LitElement {
       this.endPaging(fling < -flingSpeed ? "lyrics" : fling > flingSpeed ? "cover" : g.pg > 0.5 ? "lyrics" : "cover");
       this.swallow();
     } else if (g.axis === "y") {
-      this.fling(recent ? g.vy : 0);
+      this.lyrics.endDrag(recent ? g.vy : 0);
       this.swallow();
     } else if (g.onLyrics && this.ui.view === "lyrics" && !this.ui.immersive) {
       // 手机上点歌词切换播放控制的显示(参考网易云);滚动中点焦点句(▶ 时间旁那句)就跳过去。
       const line = (e.target as HTMLElement).closest<HTMLElement>(".line");
-      if (this.manual.active && line && Number(line.dataset.i) === this.hintLine) this.seekToHint();
-      else if (this.ui.idle) this.resetIdle();
-      else this.hideControls();
+      if (!this.lyrics.tapLine(line)) {
+        if (this.ui.idle) this.resetIdle();
+        else this.hideControls();
+      }
       this.swallow();
     }
   };
@@ -1022,7 +980,7 @@ export class KitePlayerElement extends LitElement {
     if (e.pointerId !== g.pointer) return;
     g.pointer = -1;
     if (g.axis === "x") this.endPaging(this.ui.view);
-    else if (g.axis === "y") this.fling(0);
+    else if (g.axis === "y") this.lyrics.endDrag(0);
   };
 
   private capture(el: HTMLElement, pointer: number): void {
@@ -1059,29 +1017,6 @@ export class KitePlayerElement extends LitElement {
     this.setView(view);
   }
 
-  /** 滚轮滚歌词:每一格 120ms 平滑过渡,首句和末句停在锚点(滚轮没有回弹,直接停住)。 */
-  private onLyricsWheel(e: WheelEvent): void {
-    if (!this.lineEls.length) return;
-    e.preventDefault();
-    cancelAnimationFrame(this.momentum);
-    this.beginManual();
-    const [lo, hi] = this.manualBounds();
-    this.manual.offset = clamp(this.manual.offset - e.deltaY, lo, hi);
-    this.positionLines("follow", 120);
-    this.scheduleResume();
-  }
-
-  /** 点歌词跳到那一句:鼠标点击与键盘。触摸的点按在 onStageUp 里切换播放控制,不会走到这里。 */
-  private onLineClick = (e: Event): void => {
-    const line = (e.target as HTMLElement).closest<HTMLElement>(".line");
-    if (!line) return;
-    const l = this.player.state.lyrics?.lines[Number(line.dataset.i)];
-    if (!l) return;
-    this.endManual(true);
-    this.player.seek(l.time / 1000);
-    void this.player.play();
-  };
-
   /** bindGlobal 绑定 window / 媒体查询上的事件,每次挂载都绑,卸载时解绑。 */
   private bindGlobal(): void {
     const listen = (target: EventTarget, type: string, fn: (e: Event) => void, opts?: AddEventListenerOptions) => {
@@ -1092,11 +1027,10 @@ export class KitePlayerElement extends LitElement {
     const onDevice = () => {
       this.patch({ mobile: mq.matches });
       if (mq.matches && this.ui.immersive) void this.setImmersive(false);
-      requestAnimationFrame(() => this.layoutLines());
+      this.lyrics.scheduleLayout();
     };
     onDevice();
     listen(mq, "change", onDevice);
-    listen(window, "resize", () => this.layoutLines(), { passive: true });
     this.scrollState.last = scrollY;
     listen(window, "scroll", () => this.onScroll(), { passive: true });
     listen(window, flyEvent, (e) => this.fly((e as CustomEvent<FlyDetail>).detail));
@@ -1130,9 +1064,9 @@ export class KitePlayerElement extends LitElement {
   private setView(view: View): void {
     if (this.ui.view === view) return;
     this.patch({ view });
-    this.endManual(false);
+    this.lyrics.resetManual();
     this.resetIdle();
-    requestAnimationFrame(() => this.layoutLines());
+    this.lyrics.scheduleLayout();
   }
 
   /**
@@ -1148,7 +1082,7 @@ export class KitePlayerElement extends LitElement {
       this.patch({ immersive: on });
       this.resetIdle();
       await this.updateComplete;
-      this.layoutLines();
+      this.lyrics.layout();
       return;
     }
     this.cancelMorph();
@@ -1161,7 +1095,7 @@ export class KitePlayerElement extends LitElement {
     this.patch({ immersive: on });
     this.resetIdle();
     await this.updateComplete;
-    this.layoutLines();
+    this.lyrics.layout();
     const after = stage.getBoundingClientRect();
     requestAnimationFrame(() => stage.classList.remove("snap"));
     for (const a of fg.getAnimations()) a.cancel();
@@ -1199,41 +1133,6 @@ export class KitePlayerElement extends LitElement {
     clearTimeout(this.timers.tip);
     this.timers.tip = window.setTimeout(() => this.patch({ tipOn: false }), 1400);
   }
-
-  /**
-   * toggleTrans 显示 / 隐藏翻译(参考网易云):隐藏时译文先淡出,各行再收拢;显示时各行先让位,译文随后淡入。
-   * 行的移动以当前句为中心向两侧逐行错开,当前句停在锚点不动。
-   */
-  private toggleTrans = async (): Promise<void> => {
-    const trans = !this.ui.trans;
-    writeFlag("kite-player:trans", trans);
-    const animate = this.ui.mode === "open" && this.lineEls.length > 0 && canAnimate(this.q(".lyrics"));
-    const trs = animate ? [...this.renderRoot.querySelectorAll<HTMLElement>(".lines .tr")] : [];
-    if (!trans && trs.length) {
-      await Promise.all(
-        trs.map(
-          (tr) =>
-            tr.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-in", fill: "forwards" })
-              .finished,
-        ),
-      ).catch(() => undefined);
-    }
-    this.patch({ trans });
-    await this.updateComplete;
-    for (const tr of trs) for (const a of tr.getAnimations()) a.cancel();
-    this.layoutLines(animate ? "center" : "instant");
-    if (trans) {
-      for (const tr of trs) {
-        tr.animate(
-          [
-            { opacity: 0, translate: "0 -4px" },
-            { opacity: 1, translate: "0 0" },
-          ],
-          { duration: 240, delay: 120, easing: "ease-out", fill: "backwards" },
-        );
-      }
-    }
-  };
 
   /**
    * resetIdle 显示歌词页的播放控制,一段时间没操作后再隐藏。桌面上鼠标一动就调用;
@@ -1293,196 +1192,12 @@ export class KitePlayerElement extends LitElement {
     this.q(".progress").style.setProperty("--pct", String(pct));
   }
 
-  // ---- 歌词 ----
-
-  /** layoutLines 量出每行的高度,算好每行的位置。面板隐藏时量不到,打开后再算。 */
-  private layoutLines(motion: Motion = "instant"): void {
-    if (!this.isConnected || !this.lineEls.length || this.ui.mode !== "open") return;
-    let top = 0;
-    this.tops = this.lineEls.map((el) => {
-      const t = top;
-      top += el.offsetHeight + 14;
-      return t;
-    });
-    if (this.manual.active) {
-      const [lo, hi] = this.manualBounds();
-      this.manual.offset = clamp(this.manual.offset, lo, hi);
-    }
-    this.positionLines(motion);
-  }
-
-  /**
-   * positionLines 把当前行(手动滚动时加上偏移)移到锚点。motion 决定怎么过去:
-   * wave 是换句,锚点以下每行晚 35ms 出发,行距先拉开再合拢(参考网易云);center 是翻译开关,
-   * 以当前句为中心向两侧每行错开 25ms;follow 是跟随(滚轮、回弹),没有错开;instant 是跟手。
-   */
-  private positionLines(motion: Motion = "wave", ms = 0): void {
-    if (!this.isConnected || !this.lineEls.length || !this.tops.length) return;
-    const { lyricIndex } = this.player.state;
-    const cur = Math.max(lyricIndex, 0);
-    // 锚点按面板高度算,不按歌词区:播放控制隐藏时歌词区变高,当前行不能跟着跳。
-    const anchor = this.ui.immersive ? this.q(".lyrics").clientHeight * 0.36 : this.q(".stage").clientHeight * 0.16;
-    const base = anchor - (this.tops[cur] ?? 0) + this.manual.offset;
-    const forward = cur >= this.lastLine;
-    this.lineEls.forEach((el, i) => {
-      let duration = "";
-      let delay = 0;
-      if (motion === "instant") duration = "0ms";
-      else if (motion === "follow") duration = `${ms}ms`;
-      else if (motion === "center") {
-        duration = "420ms";
-        delay = Math.min(Math.abs(i - cur), 12) * 25;
-      } else if (!this.manual.active) {
-        const steps = forward ? i - cur + 1 : cur - i + 1;
-        delay = Math.min(Math.max(steps, 0), 12) * lyricStagger;
-      }
-      el.style.transitionDuration = duration;
-      el.style.transitionDelay = `${delay}ms`;
-      el.style.transform = `translateY(${(this.tops[i] ?? 0) + base}px)`;
-      el.classList.toggle("cur", i === lyricIndex);
-      el.classList.toggle("far", Math.abs(i - cur) >= 3);
-    });
-    if (lyricIndex !== this.lastLine) {
-      this.unitValues = [];
-      this.unitEls[this.lastLine]?.forEach((u) => {
-        u.style.removeProperty("--p");
-      });
-    }
-    this.lastLine = cur;
-    if (this.manual.active) this.updateHint(base, anchor);
-  }
-
-  /** manualBounds 手动滚动偏移的范围:首句最多到锚点(上限),末句最多到锚点(下限)。 */
-  private manualBounds(): [number, number] {
-    const cur = Math.max(this.player.state.lyricIndex, 0);
-    const at = this.tops[cur] ?? 0;
-    return [at - (this.tops[this.tops.length - 1] ?? 0), at];
-  }
-
-  /** rubber 越过首句 / 末句的部分只按 0.35 跟手,最多拖出去 80px。 */
-  private rubber(offset: number): number {
-    const [lo, hi] = this.manualBounds();
-    if (offset > hi) return hi + Math.min(rubberMax, (offset - hi) * rubberRatio);
-    if (offset < lo) return lo - Math.min(rubberMax, (lo - offset) * rubberRatio);
-    return offset;
-  }
-
-  /**
-   * fling 拖歌词松手:越界了就回弹;否则按松手速度惯性滑行(指数减速,最长 1.2s),碰到首句或末句停住回弹。
-   * 停下后再等 2.5s 滚回当前句。
-   */
-  private fling(v: number): void {
-    cancelAnimationFrame(this.momentum);
-    const [lo, hi] = this.manualBounds();
-    if (this.manual.offset > hi || this.manual.offset < lo) {
-      this.manual.offset = clamp(this.manual.offset, lo, hi);
-      this.positionLines("follow", 360);
-      this.scheduleResume();
-      return;
-    }
-    if (Math.abs(v) < 0.05 || !canAnimate(this.q(".lyrics"))) {
-      this.scheduleResume();
-      return;
-    }
-    const start = performance.now();
-    let last = start;
-    let vel = v;
-    const step = (now: number) => {
-      const dt = Math.min(32, now - last);
-      last = now;
-      vel *= Math.exp(-dt / flingTau);
-      const [min, max] = this.manualBounds();
-      const next = this.manual.offset + vel * dt;
-      if (next > max || next < min) {
-        this.manual.offset = clamp(next, min, max);
-        this.positionLines("follow", 360);
-        this.scheduleResume();
-        return;
-      }
-      this.manual.offset = next;
-      this.positionLines("instant");
-      if (Math.abs(vel) < 0.02 || now - start > flingMax) {
-        this.scheduleResume();
-        return;
-      }
-      this.momentum = requestAnimationFrame(step);
-    };
-    this.momentum = requestAnimationFrame(step);
-  }
-
   private onFrame(t: number): void {
     const s = this.player.state;
     if (!this.hasUpdated) return;
     if (s.duration > 0 && !this.ui.dragging && this.ui.mode === "open") this.setPct(Math.min(1, t / s.duration));
-    if (this.ui.mode !== "open" || (this.ui.view !== "lyrics" && !this.ui.immersive)) return;
-    const line = s.lyrics?.lines[s.lyricIndex];
-    const units = this.unitEls[s.lyricIndex];
-    if (!line || !units) return;
-    const p = wordProgress(line, t * 1000);
-    units.forEach((u, k) => {
-      const v = Math.round((p[k] ?? 0) * 100) / 100;
-      if (this.unitValues[k] === v) return;
-      this.unitValues[k] = v;
-      u.style.setProperty("--p", String(v));
-    });
+    this.lyrics.onTime(t);
   }
-
-  private beginManual(): void {
-    if (this.manual.active) return;
-    this.manual.active = true;
-    this.q(".lyrics").classList.add("manual");
-  }
-
-  private scheduleResume(): void {
-    clearTimeout(this.timers.resume);
-    this.timers.resume = window.setTimeout(() => this.endManual(true), resumeDelay);
-  }
-
-  /** endManual 结束手动滚动:去掉焦点句,animate 时与换句一样逐行滚回当前句。 */
-  private endManual(animate: boolean): void {
-    clearTimeout(this.timers.resume);
-    cancelAnimationFrame(this.momentum);
-    if (!this.manual.active && this.manual.offset === 0) return;
-    this.manual.active = false;
-    this.manual.offset = 0;
-    this.lineEls[this.hintLine]?.classList.remove("focus");
-    this.hintLine = -1;
-    this.renderRoot.querySelector(".lyrics")?.classList.remove("manual");
-    if (animate) this.positionLines("wave");
-  }
-
-  /**
-   * updateHint 滚动中锚点上的那句是焦点句:用当前句的样式(参考网易云,没有背景色块),
-   * 右侧的 ▶ 时间与它垂直居中,点它或点焦点句就跳过去。
-   */
-  private updateHint(base: number, anchor: number): void {
-    let best = 0;
-    let bestD = Infinity;
-    this.tops.forEach((t, i) => {
-      const d = Math.abs(t + base - anchor);
-      if (d < bestD) {
-        bestD = d;
-        best = i;
-      }
-    });
-    if (best !== this.hintLine) {
-      this.lineEls[this.hintLine]?.classList.remove("focus");
-      this.lineEls[best]?.classList.add("focus");
-      this.hintLine = best;
-    }
-    const line = this.player.state.lyrics?.lines[best];
-    const hint = this.q(".seek");
-    hint.style.top = `${anchor + (this.lineEls[best]?.offsetHeight ?? 34) / 2 - 11}px`;
-    $(hint, "span").textContent = formatTime((line?.time ?? 0) / 1000);
-  }
-
-  private seekToHint = (): void => {
-    const line = this.player.state.lyrics?.lines[this.hintLine];
-    if (!line) return;
-    this.endManual(true);
-    this.player.seek(line.time / 1000);
-    void this.player.play();
-  };
 
   // ---- 其它 ----
 
@@ -1678,20 +1393,6 @@ export class KitePlayerElement extends LitElement {
     this.scrollLocked = false;
     document.documentElement.style.overflow = "";
   }
-}
-
-/** renderLines 渲染歌词行;换一份歌词时整体重建(keyed),不复用上一首的行与逐字状态。 */
-function renderLines(lyr: Lyrics | null): unknown {
-  if (!lyr || lyr.instrumental || lyr.lines.length === 0) return nothing;
-  return keyed(
-    lyr,
-    lyr.lines.map(
-      (line, i) =>
-        html`<button class="line" role="listitem" data-i=${i}><span class="lt">${lineUnits(line).map((u) => html`<span class="u">${u}</span>`)}</span>${
-          line.translation ? html`<span class="tr">${line.translation}</span>` : nothing
-        }</button>`,
-    ),
-  );
 }
 
 /** insetFrom 把 inner 矩形表示成相对 outer 的 clip-path inset(用于从迷你条长成面板)。 */

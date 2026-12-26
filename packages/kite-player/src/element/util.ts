@@ -5,6 +5,8 @@ export { canPlay, unplayableMessage } from "../core/player";
 
 import type { Track } from "../core/types";
 
+export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
 /** $ 取 root 下必定存在的元素,找不到时抛错(说明模板与代码不一致)。 */
 export function $<T extends Element = HTMLElement>(root: ParentNode, sel: string): T {
   const el = root.querySelector<T>(sel);
