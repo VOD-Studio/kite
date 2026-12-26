@@ -14,6 +14,7 @@ import (
 	"github.com/VOD-Studio/kite/internal/cli/album"
 	"github.com/VOD-Studio/kite/internal/cli/artist"
 	"github.com/VOD-Studio/kite/internal/cli/auth"
+	"github.com/VOD-Studio/kite/internal/cli/cloud"
 	"github.com/VOD-Studio/kite/internal/cli/comment"
 	"github.com/VOD-Studio/kite/internal/cli/config"
 	"github.com/VOD-Studio/kite/internal/cli/dj"
@@ -160,6 +161,7 @@ func NewRootCommand() *cobra.Command {
 		album.NewCommand(k),
 		artist.NewCommand(k),
 		playlist.NewCommand(k),
+		cloud.NewCommand(k),   // 云盘域 Phase A(#30):云盘歌曲列表/详情/删除/匹配
 		comment.NewCommand(k), // 评论域(#28):评论列表/热评 + 写操作
 		mv.NewCommand(k),
 	} {
