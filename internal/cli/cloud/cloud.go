@@ -1,12 +1,10 @@
-// Package cloud 提供音乐云盘命令(issue #30 第一阶段:直连 endpoint,不经 gRPC/service)。
+// Package cloud 提供音乐云盘命令(issue #30)。
 //
-// 响应是 model 纯 Go 类型、尚未 proto 建模,按 dj/recent 先例自行做双态渲染
-// (WantJSON → JSON,否则人类可读表格)。全部子命令均需登录态;写操作(del/match)
-// 强制走 kit.ConfirmFatal(--yes / 非 TTY 安全 / TTY y/N 确认)。
+// 云盘歌曲字段与配额摘要通用表格放不下,人类可读输出自渲染;--json 与其它命令一致(protojson)。
+// 全部子命令均需登录态;写操作(del/match)强制走 kit.ConfirmFatal(--yes / 非 TTY 安全 / TTY y/N 确认)。
 package cloud
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
@@ -15,12 +13,12 @@ import (
 
 	"github.com/mattn/go-runewidth"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
 	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/cli/kit"
 	authendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/auth"
 	cloudendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/cloud"
-	"github.com/VOD-Studio/kite/internal/netease/model"
 )
 
 // NewCommand 创建 cloud 命令组。
@@ -31,25 +29,27 @@ func NewCommand(k *kit.Kit) *cobra.Command {
 		Args:  cobra.NoArgs,
 	}
 	c.AddCommand(newList(k), newDetail(k), newDel(k), newMatch(k))
-	// 第一阶段直连 endpoint,尚未 proto 建模(issue #30 第二阶段),统一标「已审视,无 rpc」。
+	rpcs := map[string][]string{
+		"list":   {"CloudService/GetCloudSongs"},
+		"detail": {"CloudService/GetCloudSongDetail"},
+		"del":    {"CloudService/DeleteCloudSongs"},
+		"match":  {"CloudService/MatchCloudSong"},
+	}
 	for _, sub := range c.Commands() {
-		kit.AnnotateRpcs(sub, "")
+		if r, ok := rpcs[sub.Name()]; ok {
+			kit.AnnotateRpcs(sub, r...)
+		}
 	}
 	return c
 }
 
-// render 双态输出:WantJSON → 缩进 JSON;否则调用 human 写出人类可读内容。
-func render[T any](k *kit.Kit, v T, human func(io.Writer, T)) error {
-	if k.WantJSON() {
-		b, err := json.MarshalIndent(v, "", "  ")
-		if err != nil {
-			return fmt.Errorf("序列化响应失败: %w", err)
-		}
-		fmt.Fprintln(k.OutWriter(), string(b))
+// render 双态输出:人类可读走 human,其余(--json / 管道)走 kit 的统一 JSON。
+func render[T proto.Message](k *kit.Kit, v T, human func(io.Writer, T)) error {
+	if k.HumanOutput() {
+		human(k.OutWriter(), v)
 		return nil
 	}
-	human(k.OutWriter(), v)
-	return nil
+	return k.Render(v)
 }
 
 func newList(k *kit.Kit) *cobra.Command {
@@ -69,7 +69,7 @@ func newList(k *kit.Kit) *cobra.Command {
 			if err := k.RequireLogin(); err != nil {
 				return err
 			}
-			req := &cloudendpoint.ListRequest{Limit: int32(limit), Offset: int32(offset)}
+			req := &mmpb.GetCloudSongsRequest{Limit: int32(limit), Offset: int32(offset)}
 			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.List, req)
 			if err != nil {
 				return err
@@ -95,7 +95,7 @@ func newDetail(k *kit.Kit) *cobra.Command {
 			if err := k.RequireLogin(); err != nil {
 				return err
 			}
-			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.Detail, &cloudendpoint.DetailRequest{SongIDs: ids})
+			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.Detail, &mmpb.GetCloudSongDetailRequest{SongIds: ids})
 			if err != nil {
 				return err
 			}
@@ -122,11 +122,11 @@ func newDel(k *kit.Kit) *cobra.Command {
 			if err := k.ConfirmFatal(fmt.Sprintf("从云盘删除歌曲 %s(不可恢复)", formatIDList(ids))); err != nil {
 				return err
 			}
-			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.Delete, &cloudendpoint.DeleteRequest{SongIDs: ids})
+			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.Delete, &mmpb.DeleteCloudSongsRequest{SongIds: ids})
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, v *model.CloudDeleteResult) {
+			return render(k, resp, func(w io.Writer, v *mmpb.DeleteCloudSongsResponse) {
 				renderCloudDeleteHuman(w, ids, v)
 			})
 		},
@@ -172,16 +172,16 @@ func newMatch(k *kit.Kit) *cobra.Command {
 					return err
 				}
 			}
-			req := &cloudendpoint.MatchRequest{
-				UserID:       resolvedUID,
-				SongID:       sid,
-				AdjustSongID: asid,
+			req := &mmpb.MatchCloudSongRequest{
+				UserId:       resolvedUID,
+				SongId:       sid,
+				AdjustSongId: asid,
 			}
 			resp, err := kit.Exec(k, k.CookieCtx(), cloudendpoint.Match, req)
 			if err != nil {
 				return err
 			}
-			return render(k, resp, func(w io.Writer, v *model.CloudMatchResult) {
+			return render(k, resp, func(w io.Writer, v *mmpb.MatchCloudSongResponse) {
 				renderCloudMatchHuman(w, sid, asid, v)
 			})
 		},
@@ -244,76 +244,76 @@ func resolveSongIDs(idsFlag string, args []string) ([]int64, error) {
 	return ids, nil
 }
 
-func renderCloudListHuman(w io.Writer, page *model.CloudSongPage) {
-	if page == nil || len(page.Songs) == 0 {
-		if page != nil && page.MaxSize > 0 {
-			fmt.Fprintf(w, "云盘暂无歌曲(已用 %s / %s)\n", fmtBytes(page.Size), fmtBytes(page.MaxSize))
+func renderCloudListHuman(w io.Writer, page *mmpb.GetCloudSongsResponse) {
+	if page == nil || len(page.GetSongs()) == 0 {
+		if page != nil && page.GetMaxSize() > 0 {
+			fmt.Fprintf(w, "云盘暂无歌曲(已用 %s / %s)\n", fmtBytes(page.GetSize()), fmtBytes(page.GetMaxSize()))
 			return
 		}
 		fmt.Fprintln(w, "云盘暂无歌曲")
 		return
 	}
 	quota := ""
-	if page.MaxSize > 0 {
-		quota = fmt.Sprintf(",已用 %s / %s", fmtBytes(page.Size), fmtBytes(page.MaxSize))
+	if page.GetMaxSize() > 0 {
+		quota = fmt.Sprintf(",已用 %s / %s", fmtBytes(page.GetSize()), fmtBytes(page.GetMaxSize()))
 	}
-	fmt.Fprintf(w, "共 %d 首(本页 %d%s,%s)\n\n", page.Count, len(page.Songs), quota, pageState(page.HasMore))
+	fmt.Fprintf(w, "共 %d 首(本页 %d%s,%s)\n\n", page.GetCount(), len(page.GetSongs()), quota, pageState(page.GetHasMore()))
 	writeRow(w, padRight("ID", 12), padRight("歌曲", 28), padRight("歌手", 18), padRight("专辑", 18), padRight("大小", 9), "上传时间")
-	for _, s := range page.Songs {
+	for _, s := range page.GetSongs() {
 		writeRow(w,
-			padRight(fmt.Sprintf("%d", s.SongID), 12),
+			padRight(fmt.Sprintf("%d", s.GetSongId()), 12),
 			padRight(truncate(songTitle(s), 26), 28),
 			padRight(truncate(songArtist(s), 16), 18),
 			padRight(truncate(songAlbum(s), 16), 18),
-			padRight(fmtBytes(s.FileSize), 9),
-			fmtDateMs(s.AddTimeMs),
+			padRight(fmtBytes(s.GetFileSize()), 9),
+			fmtDateMs(s.GetAddTimeMs()),
 		)
 	}
 }
 
-func renderCloudDetailHuman(w io.Writer, res *model.CloudSongDetailResult) {
-	if res == nil || (len(res.Songs) == 0 && len(res.FailSongIDs) == 0) {
+func renderCloudDetailHuman(w io.Writer, res *mmpb.GetCloudSongDetailResponse) {
+	if res == nil || (len(res.GetSongs()) == 0 && len(res.GetFailSongIds()) == 0) {
 		fmt.Fprintln(w, "未找到云盘歌曲")
 		return
 	}
-	for i, s := range res.Songs {
+	for i, s := range res.GetSongs() {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintf(w, "songId: %d\n", s.SongID)
+		fmt.Fprintf(w, "songId: %d\n", s.GetSongId())
 		fmt.Fprintf(w, "songName: %s\n", songTitle(s))
 		fmt.Fprintf(w, "artist: %s\n", songArtist(s))
 		fmt.Fprintf(w, "album: %s\n", songAlbum(s))
-		if s.FileName != "" {
-			fmt.Fprintf(w, "fileName: %s\n", s.FileName)
+		if s.GetFileName() != "" {
+			fmt.Fprintf(w, "fileName: %s\n", s.GetFileName())
 		}
-		fmt.Fprintf(w, "fileSize: %s\n", fmtBytes(s.FileSize))
-		if s.Bitrate > 0 {
-			fmt.Fprintf(w, "bitrate: %d kbps\n", s.Bitrate)
+		fmt.Fprintf(w, "fileSize: %s\n", fmtBytes(s.GetFileSize()))
+		if s.GetBitrate() > 0 {
+			fmt.Fprintf(w, "bitrate: %d kbps\n", s.GetBitrate())
 		}
-		fmt.Fprintf(w, "addTime: %s\n", fmtDateMs(s.AddTimeMs))
+		fmt.Fprintf(w, "addTime: %s\n", fmtDateMs(s.GetAddTimeMs()))
 	}
-	if len(res.FailSongIDs) > 0 {
-		fmt.Fprintf(w, "\n未找到的 ID: %s\n", formatIDList(res.FailSongIDs))
+	if len(res.GetFailSongIds()) > 0 {
+		fmt.Fprintf(w, "\n未找到的 ID: %s\n", formatIDList(res.GetFailSongIds()))
 	}
 }
 
-func renderCloudDeleteHuman(w io.Writer, reqIDs []int64, res *model.CloudDeleteResult) {
-	if res == nil || (len(res.SuccIDs) == 0 && len(res.FailIDs) == 0) {
+func renderCloudDeleteHuman(w io.Writer, reqIDs []int64, res *mmpb.DeleteCloudSongsResponse) {
+	if res == nil || (len(res.GetSuccIds()) == 0 && len(res.GetFailIds()) == 0) {
 		fmt.Fprintf(w, "已从云盘删除 %d 首歌曲(%s)\n", len(reqIDs), formatIDList(reqIDs))
 		return
 	}
-	if len(res.SuccIDs) > 0 {
-		fmt.Fprintf(w, "已从云盘删除 %d 首歌曲(%s)\n", len(res.SuccIDs), formatIDList(res.SuccIDs))
+	if len(res.GetSuccIds()) > 0 {
+		fmt.Fprintf(w, "已从云盘删除 %d 首歌曲(%s)\n", len(res.GetSuccIds()), formatIDList(res.GetSuccIds()))
 	}
-	if len(res.FailIDs) > 0 {
-		fmt.Fprintf(w, "删除失败 %d 首(%s)\n", len(res.FailIDs), formatIDList(res.FailIDs))
+	if len(res.GetFailIds()) > 0 {
+		fmt.Fprintf(w, "删除失败 %d 首(%s)\n", len(res.GetFailIds()), formatIDList(res.GetFailIds()))
 	}
 }
 
-func renderCloudMatchHuman(w io.Writer, sid, asid int64, res *model.CloudMatchResult) {
-	if res != nil && res.Song != nil {
-		fmt.Fprintf(w, "已匹配云盘歌曲 %d: %s - %s\n", res.Song.SongID, songTitle(res.Song), songArtist(res.Song))
+func renderCloudMatchHuman(w io.Writer, sid, asid int64, res *mmpb.MatchCloudSongResponse) {
+	if res != nil && res.GetSong() != nil {
+		fmt.Fprintf(w, "已匹配云盘歌曲 %d: %s - %s\n", res.GetSong().GetSongId(), songTitle(res.GetSong()), songArtist(res.GetSong()))
 		return
 	}
 	if asid == 0 {
@@ -323,34 +323,34 @@ func renderCloudMatchHuman(w io.Writer, sid, asid int64, res *model.CloudMatchRe
 	fmt.Fprintf(w, "已将云盘歌曲 %d 匹配到曲库歌曲 %d\n", sid, asid)
 }
 
-func songTitle(s *model.CloudSong) string {
+func songTitle(s *mmpb.CloudSong) string {
 	if s == nil {
 		return "-"
 	}
-	if s.SongName != "" {
-		return s.SongName
+	if s.GetSongName() != "" {
+		return s.GetSongName()
 	}
-	if s.SimpleSong != nil && s.SimpleSong.Name != "" {
-		return s.SimpleSong.Name
+	if s.GetSimpleSong().GetName() != "" {
+		return s.GetSimpleSong().GetName()
 	}
-	if s.FileName != "" {
-		return s.FileName
+	if s.GetFileName() != "" {
+		return s.GetFileName()
 	}
 	return "-"
 }
 
-func songArtist(s *model.CloudSong) string {
+func songArtist(s *mmpb.CloudSong) string {
 	if s == nil {
 		return "-"
 	}
-	if s.Artist != "" {
-		return s.Artist
+	if s.GetArtist() != "" {
+		return s.GetArtist()
 	}
-	if s.SimpleSong != nil && len(s.SimpleSong.Artists) > 0 {
-		names := make([]string, 0, len(s.SimpleSong.Artists))
-		for _, a := range s.SimpleSong.Artists {
-			if a != nil && a.Name != "" {
-				names = append(names, a.Name)
+	if artists := s.GetSimpleSong().GetArtists(); len(artists) > 0 {
+		names := make([]string, 0, len(artists))
+		for _, a := range artists {
+			if a.GetName() != "" {
+				names = append(names, a.GetName())
 			}
 		}
 		if len(names) > 0 {
@@ -360,15 +360,15 @@ func songArtist(s *model.CloudSong) string {
 	return "-"
 }
 
-func songAlbum(s *model.CloudSong) string {
+func songAlbum(s *mmpb.CloudSong) string {
 	if s == nil {
 		return "-"
 	}
-	if s.Album != "" {
-		return s.Album
+	if s.GetAlbum() != "" {
+		return s.GetAlbum()
 	}
-	if s.SimpleSong != nil && s.SimpleSong.Album != nil && s.SimpleSong.Album.Name != "" {
-		return s.SimpleSong.Album.Name
+	if name := s.GetSimpleSong().GetAlbum().GetName(); name != "" {
+		return name
 	}
 	return "-"
 }

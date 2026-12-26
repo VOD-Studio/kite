@@ -1,8 +1,7 @@
 // Package model 的音乐云盘(cloud)域解码。
 //
-// 第一阶段(issue #30)只做 endpoint 声明 + CLI 直连验证,响应为纯 Go 模型、
-// 尚未 proto 建模(第二阶段按需补充)。上游字段存在字符串/数字混用(如 size、
-// maxSize、succIds、coverId),解码层统一做宽容转换并校验非 200 业务码。
+// 上游字段存在字符串/数字混用(如 size、maxSize、succIds、coverId),
+// 解码层统一做宽容转换并校验非 200 业务码,映射为 proto 类型。
 package model
 
 import (
@@ -12,74 +11,8 @@ import (
 	"strings"
 
 	merrors "github.com/VOD-Studio/kite/errors"
+	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 )
-
-// CloudArtist 云盘歌曲关联曲库的歌手摘要(simpleSong.ar)。
-type CloudArtist struct {
-	ID   int64  `json:"id"`   // 歌手 ID(未匹配曲库时常为 0)
-	Name string `json:"name"` // 歌手名
-}
-
-// CloudAlbum 云盘歌曲关联曲库的专辑摘要(simpleSong.al)。
-type CloudAlbum struct {
-	ID     int64  `json:"id"`     // 专辑 ID
-	Name   string `json:"name"`   // 专辑名
-	PicURL string `json:"picUrl"` // 封面 URL
-}
-
-// CloudSimpleSong 云盘歌曲内嵌的精简歌曲对象(simpleSong)。
-type CloudSimpleSong struct {
-	ID         int64          `json:"id"`           // 歌曲 ID
-	Name       string         `json:"name"`         // 歌曲名
-	DurationMs int64          `json:"dt"`           // 时长(毫秒)
-	Artists    []*CloudArtist `json:"ar,omitempty"` // 歌手列表
-	Album      *CloudAlbum    `json:"al,omitempty"` // 专辑信息
-	Fee        int            `json:"fee"`          // 付费类型
-}
-
-// CloudSong 云盘单首歌曲信息(/weapi/v1/cloud/get 与 /weapi/v1/cloud/get/byids 共用)。
-type CloudSong struct {
-	SongID     int64            `json:"songId"`               // 云盘歌曲 ID
-	SongName   string           `json:"songName"`             // 歌曲名
-	Artist     string           `json:"artist"`               // 歌手名(云盘原始标签)
-	Album      string           `json:"album"`                // 专辑名(云盘原始标签)
-	FileName   string           `json:"fileName"`             // 上传文件名
-	FileSize   int64            `json:"fileSize"`             // 文件大小(字节)
-	Bitrate    int64            `json:"bitrate"`              // 码率(kbps)
-	AddTimeMs  int64            `json:"addTime"`              // 上传时间(毫秒时间戳)
-	Cover      int              `json:"cover"`                // 封面标记
-	CoverID    string           `json:"coverId,omitempty"`    // 封面 ID
-	LyricID    string           `json:"lyricId,omitempty"`    // 歌词 ID
-	Version    int              `json:"version"`              // 版本
-	SimpleSong *CloudSimpleSong `json:"simpleSong,omitempty"` // 关联的曲库歌曲信息
-}
-
-// CloudSongPage 云盘歌曲列表的一页(/weapi/v1/cloud/get)。
-type CloudSongPage struct {
-	Songs       []*CloudSong `json:"songs"`       // 本页云盘歌曲
-	Count       int64        `json:"count"`       // 云盘歌曲总数
-	Size        int64        `json:"size"`        // 已用空间(字节)
-	MaxSize     int64        `json:"maxSize"`     // 总配额(字节)
-	HasMore     bool         `json:"hasMore"`     // 是否还有下一页
-	UpgradeSign int          `json:"upgradeSign"` // 扩容标识
-}
-
-// CloudSongDetailResult 云盘歌曲详情结果(/weapi/v1/cloud/get/byids)。
-type CloudSongDetailResult struct {
-	Songs       []*CloudSong `json:"songs"`                 // 查到的云盘歌曲
-	FailSongIDs []int64      `json:"failSongIds,omitempty"` // 未查到的歌曲 ID
-}
-
-// CloudDeleteResult 删除云盘歌曲的结果(/weapi/cloud/del)。
-type CloudDeleteResult struct {
-	SuccIDs []int64 `json:"succIds,omitempty"` // 删除成功的歌曲 ID
-	FailIDs []int64 `json:"failIds,omitempty"` // 删除失败的歌曲 ID
-}
-
-// CloudMatchResult 云盘歌曲信息匹配/纠偏结果(/weapi/cloud/user/song/match)。
-type CloudMatchResult struct {
-	Song *CloudSong `json:"song,omitempty"` // 匹配后的云盘歌曲信息(取消匹配或上游未回传时为 nil)
-}
 
 // flexInt64 兼容网易云上游把整数编码为 JSON 字符串或数字的字段(如 size / maxSize / succIds)。
 type flexInt64 int64
@@ -138,27 +71,31 @@ func (f *flexString) UnmarshalJSON(b []byte) error {
 
 // rawCloudSong 是上游云盘歌曲条目的原始 JSON 镜像。
 type rawCloudSong struct {
-	SongID     flexInt64        `json:"songId"`
-	SongName   string           `json:"songName"`
-	Artist     string           `json:"artist"`
-	Album      string           `json:"album"`
-	FileName   string           `json:"fileName"`
-	FileSize   flexInt64        `json:"fileSize"`
-	Bitrate    flexInt64        `json:"bitrate"`
-	AddTime    flexInt64        `json:"addTime"`
-	Cover      int              `json:"cover"`
-	CoverID    flexString       `json:"coverId"`
-	LyricID    flexString       `json:"lyricId"`
-	Version    int              `json:"version"`
-	SimpleSong *CloudSimpleSong `json:"simpleSong"`
+	SongID     flexInt64  `json:"songId"`
+	SongName   string     `json:"songName"`
+	Artist     string     `json:"artist"`
+	Album      string     `json:"album"`
+	FileName   string     `json:"fileName"`
+	FileSize   flexInt64  `json:"fileSize"`
+	Bitrate    flexInt64  `json:"bitrate"`
+	AddTime    flexInt64  `json:"addTime"`
+	Cover      int32      `json:"cover"`
+	CoverID    flexString `json:"coverId"`
+	LyricID    flexString `json:"lyricId"`
+	Version    int32      `json:"version"`
+	SimpleSong *rawSong   `json:"simpleSong"`
 }
 
-func (r *rawCloudSong) toModel() *CloudSong {
+func (r *rawCloudSong) toProto() *mmpb.CloudSong {
 	if r == nil {
 		return nil
 	}
-	return &CloudSong{
-		SongID:     int64(r.SongID),
+	var simple *mmpb.Song
+	if r.SimpleSong != nil {
+		simple = MapSong(*r.SimpleSong)
+	}
+	return &mmpb.CloudSong{
+		SongId:     int64(r.SongID),
 		SongName:   r.SongName,
 		Artist:     r.Artist,
 		Album:      r.Album,
@@ -167,17 +104,17 @@ func (r *rawCloudSong) toModel() *CloudSong {
 		Bitrate:    int64(r.Bitrate),
 		AddTimeMs:  int64(r.AddTime),
 		Cover:      r.Cover,
-		CoverID:    string(r.CoverID),
-		LyricID:    string(r.LyricID),
+		CoverId:    string(r.CoverID),
+		LyricId:    string(r.LyricID),
 		Version:    r.Version,
-		SimpleSong: r.SimpleSong,
+		SimpleSong: simple,
 	}
 }
 
-func mapRawCloudSongs(in []rawCloudSong) []*CloudSong {
-	out := make([]*CloudSong, 0, len(in))
+func mapRawCloudSongs(in []rawCloudSong) []*mmpb.CloudSong {
+	out := make([]*mmpb.CloudSong, 0, len(in))
 	for i := range in {
-		out = append(out, in[i].toModel())
+		out = append(out, in[i].toProto())
 	}
 	return out
 }
@@ -222,7 +159,7 @@ func checkCloudCode(code int, msg, message string) error {
 }
 
 // DecodeCloudSongs 解析云盘歌曲列表(/weapi/v1/cloud/get)。
-func DecodeCloudSongs(raw json.RawMessage) (*CloudSongPage, error) {
+func DecodeCloudSongs(raw json.RawMessage) (*mmpb.GetCloudSongsResponse, error) {
 	var resp struct {
 		Code        int            `json:"code"`
 		Msg         string         `json:"msg"`
@@ -232,7 +169,7 @@ func DecodeCloudSongs(raw json.RawMessage) (*CloudSongPage, error) {
 		Size        flexInt64      `json:"size"`
 		MaxSize     flexInt64      `json:"maxSize"`
 		HasMore     bool           `json:"hasMore"`
-		UpgradeSign int            `json:"upgradeSign"`
+		UpgradeSign int32          `json:"upgradeSign"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return nil, fmt.Errorf("%w: 解析云盘列表失败: %w", merrors.ErrInvalidResponse, err)
@@ -240,7 +177,7 @@ func DecodeCloudSongs(raw json.RawMessage) (*CloudSongPage, error) {
 	if err := checkCloudCode(resp.Code, resp.Msg, resp.Message); err != nil {
 		return nil, err
 	}
-	return &CloudSongPage{
+	return &mmpb.GetCloudSongsResponse{
 		Songs:       mapRawCloudSongs(resp.Data),
 		Count:       int64(resp.Count),
 		Size:        int64(resp.Size),
@@ -251,7 +188,7 @@ func DecodeCloudSongs(raw json.RawMessage) (*CloudSongPage, error) {
 }
 
 // DecodeCloudSongDetail 解析云盘歌曲详情(/weapi/v1/cloud/get/byids)。
-func DecodeCloudSongDetail(raw json.RawMessage) (*CloudSongDetailResult, error) {
+func DecodeCloudSongDetail(raw json.RawMessage) (*mmpb.GetCloudSongDetailResponse, error) {
 	var resp struct {
 		Code        int            `json:"code"`
 		Msg         string         `json:"msg"`
@@ -265,14 +202,14 @@ func DecodeCloudSongDetail(raw json.RawMessage) (*CloudSongDetailResult, error) 
 	if err := checkCloudCode(resp.Code, resp.Msg, resp.Message); err != nil {
 		return nil, err
 	}
-	return &CloudSongDetailResult{
+	return &mmpb.GetCloudSongDetailResponse{
 		Songs:       mapRawCloudSongs(resp.Data),
-		FailSongIDs: toInt64Slice(resp.FailSongIDs),
+		FailSongIds: toInt64Slice(resp.FailSongIDs),
 	}, nil
 }
 
 // DecodeCloudDelete 解析删除云盘歌曲响应(/weapi/cloud/del)。
-func DecodeCloudDelete(raw json.RawMessage) (*CloudDeleteResult, error) {
+func DecodeCloudDelete(raw json.RawMessage) (*mmpb.DeleteCloudSongsResponse, error) {
 	var resp struct {
 		Code    int         `json:"code"`
 		Msg     string      `json:"msg"`
@@ -286,14 +223,14 @@ func DecodeCloudDelete(raw json.RawMessage) (*CloudDeleteResult, error) {
 	if err := checkCloudCode(resp.Code, resp.Msg, resp.Message); err != nil {
 		return nil, err
 	}
-	return &CloudDeleteResult{
-		SuccIDs: toInt64Slice(resp.SuccIDs),
-		FailIDs: toInt64Slice(resp.FailIDs),
+	return &mmpb.DeleteCloudSongsResponse{
+		SuccIds: toInt64Slice(resp.SuccIDs),
+		FailIds: toInt64Slice(resp.FailIDs),
 	}, nil
 }
 
 // DecodeCloudMatch 解析云盘歌曲信息匹配/纠偏响应(/weapi/cloud/user/song/match)。
-func DecodeCloudMatch(raw json.RawMessage) (*CloudMatchResult, error) {
+func DecodeCloudMatch(raw json.RawMessage) (*mmpb.MatchCloudSongResponse, error) {
 	var resp struct {
 		Code    int           `json:"code"`
 		Msg     string        `json:"msg"`
@@ -306,7 +243,7 @@ func DecodeCloudMatch(raw json.RawMessage) (*CloudMatchResult, error) {
 	if err := checkCloudCode(resp.Code, resp.Msg, resp.Message); err != nil {
 		return nil, err
 	}
-	return &CloudMatchResult{
-		Song: resp.Data.toModel(),
+	return &mmpb.MatchCloudSongResponse{
+		Song: resp.Data.toProto(),
 	}, nil
 }

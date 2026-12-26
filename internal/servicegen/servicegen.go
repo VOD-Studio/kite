@@ -225,6 +225,15 @@ var specs = []serviceSpec{
 			"SubscribeDjRadio":   {Var: "Subscribe", Override: true},
 		},
 	},
+	{
+		File: mmpb.File_netease_music_v1_cloud_proto, PkgAlias: "cloudendpoint", PkgPath: endpointRoot + "cloud",
+		Forwards: map[string]forward{
+			"GetCloudSongs":      {Var: "List", Override: true},
+			"GetCloudSongDetail": {Var: "Detail", Override: true},
+			"DeleteCloudSongs":   {Var: "Delete", Override: true},
+			"MatchCloudSong":     {Var: "Match", Override: true},
+		},
+	},
 }
 
 // Generate 生成全部 service 转发文件。proto 里出现未登记的 rpc 时返回错误——

@@ -1,0 +1,145 @@
+syntax = "proto3";
+
+package netease.music.v1;
+
+import "google/api/annotations.proto";
+import "netease/music/v1/song.proto";
+
+option go_package = "github.com/VOD-Studio/kite/gen/go/netease/music/v1;mmpb";
+
+// 音乐云盘域(issue #30)。
+// 全部接口访问当前账号的私有云盘数据,均需登录态且不缓存。
+// 云盘上传涉及音频元数据提取与 NOS 对象存储分片上传,超出当前 RPC 传输模型,单独评估。
+
+// CloudService 提供音乐云盘歌曲的查询、删除与曲库信息匹配。
+service CloudService {
+  // GetCloudSongs 分页获取当前登录账号的云盘歌曲列表(需登录态)。
+  rpc GetCloudSongs(GetCloudSongsRequest) returns (GetCloudSongsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cloud/songs"
+    };
+  }
+
+  // GetCloudSongDetail 按 ID 批量获取云盘歌曲详情(需登录态)。
+  // REST 侧通过重复查询参数传递多个 ID(如 ?song_ids=101&song_ids=202)。
+  rpc GetCloudSongDetail(GetCloudSongDetailRequest) returns (GetCloudSongDetailResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/cloud/songs/detail"
+    };
+  }
+
+  // DeleteCloudSongs 批量删除云盘歌曲(写操作,不可恢复,需登录态)。
+  rpc DeleteCloudSongs(DeleteCloudSongsRequest) returns (DeleteCloudSongsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cloud/songs/delete"
+      body: "*"
+    };
+  }
+
+  // MatchCloudSong 将云盘歌曲匹配到官方曲库以修正封面、歌词与元数据(写操作,需登录态)。
+  // adjust_song_id 传 0 表示取消匹配。
+  rpc MatchCloudSong(MatchCloudSongRequest) returns (MatchCloudSongResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/cloud/songs/match"
+      body: "*"
+    };
+  }
+}
+
+// CloudSong 是云盘中的单首歌曲。
+message CloudSong {
+  // 云盘歌曲 ID。
+  int64 song_id = 1;
+  // 歌曲名(云盘原始标签)。
+  string song_name = 2;
+  // 歌手名(云盘原始标签)。
+  string artist = 3;
+  // 专辑名(云盘原始标签)。
+  string album = 4;
+  // 上传文件名。
+  string file_name = 5;
+  // 文件大小(字节)。
+  int64 file_size = 6;
+  // 码率(kbps)。
+  int64 bitrate = 7;
+  // 上传时间(毫秒时间戳)。
+  int64 add_time_ms = 8;
+  // 封面标记。
+  int32 cover = 9;
+  // 封面 ID。
+  string cover_id = 10;
+  // 歌词 ID。
+  string lyric_id = 11;
+  // 版本号。
+  int32 version = 12;
+  // 关联的曲库歌曲信息(未匹配或上游未返回时为空)。
+  Song simple_song = 13;
+}
+
+// GetCloudSongs 请求(/weapi/v1/cloud/get)。
+message GetCloudSongsRequest {
+  // 每页数量(<=0 时默认 30)。
+  int32 limit = 1;
+  // 偏移量(>=0)。
+  int32 offset = 2;
+}
+
+// GetCloudSongs 响应。
+message GetCloudSongsResponse {
+  // 本页云盘歌曲。
+  repeated CloudSong songs = 1;
+  // 云盘歌曲总数。
+  int64 count = 2;
+  // 已用空间(字节)。
+  int64 size = 3;
+  // 总配额(字节)。
+  int64 max_size = 4;
+  // 是否还有下一页。
+  bool has_more = 5;
+  // 扩容标识。
+  int32 upgrade_sign = 6;
+}
+
+// GetCloudSongDetail 请求(/weapi/v1/cloud/get/byids)。
+message GetCloudSongDetailRequest {
+  // 云盘歌曲 ID 列表(必填,每项 >0)。
+  repeated int64 song_ids = 1;
+}
+
+// GetCloudSongDetail 响应。
+message GetCloudSongDetailResponse {
+  // 查到的云盘歌曲。
+  repeated CloudSong songs = 1;
+  // 未查到的歌曲 ID。
+  repeated int64 fail_song_ids = 2;
+}
+
+// DeleteCloudSongs 请求(/weapi/cloud/del)。
+message DeleteCloudSongsRequest {
+  // 待删除的云盘歌曲 ID 列表(必填,每项 >0)。
+  repeated int64 song_ids = 1;
+}
+
+// DeleteCloudSongs 响应。
+message DeleteCloudSongsResponse {
+  // 删除成功的歌曲 ID。
+  repeated int64 succ_ids = 1;
+  // 删除失败的歌曲 ID。
+  repeated int64 fail_ids = 2;
+}
+
+// MatchCloudSong 请求(/weapi/cloud/user/song/match)。
+message MatchCloudSongRequest {
+  // 当前用户 ID(必填,>0)。
+  int64 user_id = 1;
+  // 云盘歌曲 ID(必填,>0)。
+  int64 song_id = 2;
+  // 目标曲库歌曲 ID(>=0;0 表示取消匹配)。
+  int64 adjust_song_id = 3;
+}
+
+// MatchCloudSong 响应。
+message MatchCloudSongResponse {
+  // 匹配后的云盘歌曲信息(取消匹配或上游未回传时为空)。
+  CloudSong song = 1;
+}
