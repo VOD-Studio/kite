@@ -77,9 +77,13 @@ updates:
     commit-message:
       prefix: "ci(deps)"
 
-  # Dockerfile 基础镜像(golang / distroless),避免 tag 漂移或停更后才被发现
+  # Dockerfile 基础镜像(golang / distroless),避免 tag 漂移或停更后才被发现。
+  # Dockerfile.dev 的 Go / Node 版本强绑定 go.mod 与 Makefile 的 NODE_VERSION,
+  # 需随工具链升级同步更新(见 CONTRIBUTING.md),不交给 Dependabot 单独提 PR。
   - package-ecosystem: docker
     directory: /
+    exclude-paths:
+      - "Dockerfile.dev"
     schedule:
       interval: weekly
       day: monday
