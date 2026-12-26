@@ -66,7 +66,7 @@ HOST=0.0.0.0 npm run demo     # 同一局域网的手机打开打印出的地址
 - **谁创建资源谁停止**:从 `kite-player.ts` 拆出的模块(`queue-sheet.ts`、`lyrics-view.ts`、`ambient-bg.ts`、`panel-transition.ts`)写成 Lit 控制器,自己持有状态、观察器、监听与动画帧,在 `hostDisconnected` 里全部停掉;只通过构造时传入的少量回调使用宿主,不直接访问宿主状态。
 - **兼容旧内核**:不用容器查询(卡片的紧凑布局由 `util.ts` 的 `watchNarrow` 设置 `data-narrow`),`color-mix()` 必须放在 `@supports` 里并给出降级写法(值里有 `var()` 时,不支持的浏览器不会退回上一条声明)。
 - **文案面向听众**,不假设页面是博客;播放器不能播放时的说明统一用 `unplayableMessage`。
-- 修改公开行为后在 `CHANGELOG.md` 的未发布版本下记一条。
+- **变更记录由 release-please 维护**:按 Conventional Commits 自动写入 `CHANGELOG.md`,不再手写 `Unreleased` 区块。
 
 ## 发布
 

@@ -28,6 +28,8 @@ export default defineConfig([
   {
     // npm 用户:ESM + 类型声明,react 由使用方提供。
     // 单元素与 hooks 入口各自独立:共用代码由分包去重,入口之间不互相引用。
+    // ESM 不预压缩:保留 /* @__PURE__ */ 标记供消费方 bundler 树摇(预压缩会去掉纯调用标记,导致 /react 树摇失效);
+    // sourcemap 仅在调试时按需读取、不影响首屏下载,保持输出。
     entry: {
       index: "src/index.ts",
       element: "src/element/index.ts",
