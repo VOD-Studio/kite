@@ -34,6 +34,8 @@ const (
 	ReasonUpstreamUnavailable     = "UPSTREAM_UNAVAILABLE"      // 上游不可用(网络错误 / 5xx)
 	ReasonCircuitOpen             = "CIRCUIT_OPEN"              // 熔断器打开,短路
 	ReasonUpstreamInvalidResponse = "UPSTREAM_INVALID_RESPONSE" // 上游返回了无法解析的响应
+	ReasonUpstreamRejected        = "UPSTREAM_REJECTED"         // 上游拒绝了这次写操作(业务码非成功)
+	ReasonInvalidArgument         = "INVALID_ARGUMENT"          // 请求参数不合法,未请求上游
 	ReasonUnsupported             = "UNSUPPORTED"               // 不支持的平台 / 能力
 	ReasonInternal                = "INTERNAL"                  // 未分类的内部错误
 	ReasonCanceled                = "CANCELED"                  // 调用方取消了请求
@@ -67,6 +69,10 @@ func classify(err error) (codes.Code, string) {
 		return codes.Unavailable, ReasonUpstreamUnavailable
 	case errors.Is(err, merrors.ErrInvalidResponse):
 		return codes.Internal, ReasonUpstreamInvalidResponse
+	case errors.Is(err, merrors.ErrRejected):
+		return codes.FailedPrecondition, ReasonUpstreamRejected
+	case errors.Is(err, merrors.ErrInvalidArgument):
+		return codes.InvalidArgument, ReasonInvalidArgument
 	case errors.Is(err, merrors.ErrUnsupportedPlatform):
 		return codes.Unimplemented, ReasonUnsupported
 	default:

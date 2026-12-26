@@ -1,8 +1,7 @@
 // Package toplist 定义官方榜单接口的声明。
 //
-// 榜单即歌单:Toplist.id 可直接用于歌单接口读完整曲目;完整榜单歌曲分页
-// 依赖跨接口组合层(internal/netease/compose,PR #94),该层就绪前由
-// CLI 经歌单域命令(kite playlist detail/tracks)承接。
+// 榜单即歌单:Toplist.id 可直接用于歌单接口,完整曲目由 compose.PlaylistTracks
+// (PlaylistService/AllTracks、kite playlist tracks)分页读取,这里不重复提供。
 package toplist
 
 import (

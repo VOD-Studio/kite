@@ -14,7 +14,9 @@ kite 的 gRPC 服务面向多种语言的客户端(Rust、Go、TypeScript……)
 | `LOGIN_REQUIRED` | `UNAUTHENTICATED` | 401 | 未登录 / 登录态失效 / 没有可用 session | 重新登录后重试;**不要**原样重试 |
 | `RESOURCE_NOT_FOUND` | `NOT_FOUND` | 404 | 资源不存在:上游业务码为不存在,或上游正常应答但结果为空(歌曲 / 用户 ID 无效、昵称查不到、没有可用播放 URL 等) | 放弃 |
 | `RATE_LIMITED` | `RESOURCE_EXHAUSTED` | 429 | 被上游限流 | 退避后重试 |
-| `UPSTREAM_UNAVAILABLE` | `UNAVAILABLE` | 503 | 上游不可用(网络错误 / 5xx) | 退避后重试 |
+| `UPSTREAM_UNAVAILABLE` | `UNAVAILABLE` | 503 | 上游不可用(网络错误 / 5xx) | 读操作退避后重试;写操作见下方「写操作的重试」 |
+| `UPSTREAM_REJECTED` | `FAILED_PRECONDITION` | 400 | 上游正常应答但拒绝了这次写操作(业务码非成功,`message` 带上游 code) | 不要原样重试 |
+| `INVALID_ARGUMENT` | `INVALID_ARGUMENT` | 400 | 请求参数不合法(如未指定评论资源类型),没有请求上游 | 修正参数 |
 | `CIRCUIT_OPEN` | `UNAVAILABLE` | 503 | 本服务熔断器打开,请求被短路 | 稍后重试 |
 | `UPSTREAM_INVALID_RESPONSE` | `INTERNAL` | 500 | 上游返回了形状不符预期的响应(JSON 解码失败、缺字段)。已带明确类别的错误(如不存在)不会落入此项 | 不要盲目重试,可能是上游接口变了 |
 | `UNSUPPORTED` | `UNIMPLEMENTED` | 501 | 不支持的平台 / 能力 | 放弃 |
@@ -29,6 +31,12 @@ kite 的 gRPC 服务面向多种语言的客户端(Rust、Go、TypeScript……)
 | `ACCOUNT_CHANGED` | `ABORTED` | 409 | 并发登录/刷新改变了记录,旧快照的刷新、过期或删除被拒绝 | 重新读取当前状态后决定操作,不要盲目重放 |
 | `ACCOUNTS_DISABLED` | `FAILED_PRECONDITION` | 400 | 选择了账号 ID,但未配置 `KITE_SERVER_ACCOUNTS_FILE` | 请部署方启用托管存储,或使用直传 cookie |
 | `INVALID_CREDENTIALS` | `INVALID_ARGUMENT` | 400 | 同时携带 cookie 和账号 ID,或账号 ID 为空/多个值 | 每次仅传一种凭据,账号 ID 必须是单个非空值 |
+
+### 写操作的重试
+
+服务端对读操作的网络错误 / 限流自动重试;**写操作(REST 方法非 GET 的 rpc,`Logout` 除外)只请求上游一次**。
+写操作得到 `UPSTREAM_UNAVAILABLE` 或 `DEADLINE_EXCEEDED` 时结果不明,可能已经生效:发评论、建歌单这类
+不幂等的操作应先读取当前状态再决定是否重做,不要直接重放。
 
 `ErrorInfo` 的其它字段:
 
@@ -69,7 +77,7 @@ grpc-gateway 把 status 序列化为 JSON,`details` 里就是 `ErrorInfo`:
 同时传两种凭据、空或多个账号 ID 返回 `INVALID_CREDENTIALS`。不配置 `KITE_SERVER_ACCOUNTS_FILE` 时保留直传行为,选择账号 ID 返回 `ACCOUNTS_DISABLED`。账号只能由其所属服务调用方使用,不会自动挑选或回退到其它账号;完整所有权与持久化规则见 [接入指南](integration.md)及[服务安全](server-security.md)。
 登录引导接口 `SendCaptcha`、`LoginQrcode`、`LoginByCellphone`、`CheckQrcode` 不接受账号选择器,携带账号 ID 也返回 `INVALID_CREDENTIALS`;这些调用应省略账号 ID 头。
 
-直传模式需要登录的接口缺失或失效返回 `LOGIN_REQUIRED`。少数接口为**可选登录**(如 `SongService/GetSongURL`、`UserService/UserPlaylist`、`PlaylistService/GetPlaylist`、`PlaylistService/AllTracks`,以 proto 为准):无凭据按匿名执行;带 cookie 按该账号执行,上游可能在 cookie 失效时按匿名返回公开内容。显式选择不存在、无权或已过期的托管账号则分别报账号原因码,即使接口允许匿名也不会悄悄降级。
+直传模式需要登录的接口缺失或失效返回 `LOGIN_REQUIRED`。少数接口为**可选登录**(如 `SongService/GetSongURL`、`UserService/UserPlaylist`、`PlaylistService/GetPlaylist`、`PlaylistService/AllTracks`、`CommentService/CommentList`、`CommentService/HotComments`,以 proto 为准):无凭据按匿名执行;带 cookie 按该账号执行,上游可能在 cookie 失效时按匿名返回公开内容。显式选择不存在、无权或已过期的托管账号则分别报账号原因码,即使接口允许匿名也不会悄悄降级。
 
 托管 `LoginStatus` 的空登录态或上游未授权将该版本账号标为过期,返回 `ACCOUNT_EXPIRED`;一般网络错误及权益不足不会使账号过期。并发新登录使旧快照失效时返回 `ACCOUNT_CHANGED`。存储加载失败会拒绝启动,运行期持久化失败返回脱敏的 `INTERNAL`,不报告成功且不发布未落盘变更。
 

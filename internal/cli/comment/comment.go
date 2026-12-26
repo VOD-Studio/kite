@@ -1,4 +1,4 @@
-// Package comment 提供评论相关命令(#28 Phase A:直连 endpoint,不经 gRPC)。
+// Package comment 提供评论相关命令(issue #28)。
 package comment
 
 import (
@@ -22,10 +22,18 @@ func NewCommand(k *kit.Kit) *cobra.Command {
 		newList(k), newHot(k),
 		newLike(k), newAdd(k), newReply(k), newDelete(k),
 	)
-	// 评论域 Phase A 尚无 proto rpc(#28 第二阶段建模);endpoint 直连,
-	// 注解按「已审视,无 rpc」标空,第二阶段落 CommentService 后补注解。
+	rpcs := map[string][]string{
+		"list":   {"CommentService/CommentList"},
+		"hot":    {"CommentService/HotComments"},
+		"like":   {"CommentService/LikeComment"},
+		"add":    {"CommentService/AddComment"},
+		"reply":  {"CommentService/ReplyComment"},
+		"delete": {"CommentService/DeleteComment"},
+	}
 	for _, sub := range c.Commands() {
-		kit.AnnotateRpcs(sub)
+		if r, ok := rpcs[sub.Name()]; ok {
+			kit.AnnotateRpcs(sub, r...)
+		}
 	}
 	return c
 }

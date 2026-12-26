@@ -52,7 +52,7 @@ func TestWriteEndpoints_Meta(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, engine.Meta{
-				Path: tt.path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn,
+				Path: tt.path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true,
 			}, tt.meta)
 			require.False(t, tt.cache, "写操作不缓存")
 		})

@@ -173,9 +173,13 @@ var Hot = &engine.Endpoint[*mmpb.HotCommentsRequest, *mmpb.HotCommentsResponse]{
 		if _, err := threadID(req.GetResourceType(), req.GetResourceId()); err != nil {
 			return nil, err
 		}
+		limit := req.GetLimit()
+		if limit <= 0 {
+			limit = 20
+		}
 		return map[string]any{
 			"rid":        req.GetResourceId(),
-			"limit":      req.GetLimit(),
+			"limit":      limit,
 			"offset":     req.GetOffset(),
 			"beforeTime": req.GetBeforeTime(),
 		}, nil

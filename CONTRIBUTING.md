@@ -45,7 +45,7 @@ make docker-check                          # Linux make check + player 源码与
 - **release PR 的 CI**:`GITHUB_TOKEN` 创建 PR 不保证触发后续 workflow。`scripts/release-pr-ci.sh` 仅处理本仓 `github-actions[bot]` 创建、目标 main 的 `kite` / `player` 固定 release 分支;批准或补派发前再次核验准确 HEAD。已有成功 producer 不重复派发,同名 fork 和其它 bot 不获授权。
 - **Go 产物与镜像**:`Go Artifacts and Images` 将跨平台编译集中到一次 GoReleaser snapshot,再验证开发镜像及由 snapshot 二进制构建的发布镜像。冒烟检查无令牌拒绝启动、健康检查和 REST 鉴权,不以 Dockerfile 文本断言代替运行时验证。正式公开前仍须验证发布镜像双架构。
 - **Go / Rust 消费者**:`Contract Go Consumer` 跑 `make interop-go`,通过锁定的 BSR SDK 验证真实 server;`Contract Rust Consumer` 跑 `make interop-rust`,由当前 proto 生成 tonic 客户端后验证健康、鉴权和错误契约。文档示例与对应 `interop/` 源码逐字一致,改示例先改文档再同步。
-- **player 源码与成品**:`Player Source and Package` 先完成类型检查、Biome、测试和构建,只 pack 一次,再在仓库外安装同一 tgz,验证严格 TypeScript、ESM、React SSR、独立打包和 Chromium 交互。成功的 main CI 上传 tgz 与含 SHA / run / attempt / 摘要的 manifest,保留 30 天。`make player-check` 检查源码;`make player-package-check` 还验收可发布成品,不依赖真实网易云接口。
+- **player 源码与成品**:`Player Source and Package` 先完成类型检查、Biome、测试和构建,只 pack 一次,再在仓库外安装同一 tgz,验证严格 TypeScript、ESM、React SSR、独立打包、各入口的模块组成和 Chromium 交互。成功的 main CI 上传 tgz 与含 SHA / run / attempt / 摘要的 manifest,保留 30 天。`make player-check` 检查源码;`make player-package-check` 还验收可发布成品,不依赖真实网易云接口。
 - **真实上游冒烟**:`make upstream-smoke` 对真实上游逐个调用只读 RPC,专抓「成功但返回空」。它依赖外部服务,手动运行、不进确定性门禁。endpoint 响应夹具优先来自裁剪并去隐私的真实响应。
 - **仓库配置不是 YAML**:`python3 scripts/github-settings.py` 默认只读审计;管理员确认后用 `--apply` 配置 main / 两类发布 tag ruleset、Actions 策略及 `production` / `npm` 的 main 分支白名单。脚本不读取、迁移或删除 secret 值,也不移除已有人工审批;与自动部署冲突的规则须由管理员先处理。AI Review 已移除,不作为 CI 或发布依赖。
 

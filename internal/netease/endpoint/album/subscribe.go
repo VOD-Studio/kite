@@ -18,7 +18,7 @@ import (
 var Subscribe = &engine.Endpoint[*mmpb.SubscribeAlbumRequest, *mmpb.SubscribeAlbumResponse]{
 	Meta: engine.Meta{
 		Path: "/weapi/album/sub", Method: "POST",
-		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn,
+		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true,
 	},
 	Cache:   nil,
 	NewResp: func() *mmpb.SubscribeAlbumResponse { return &mmpb.SubscribeAlbumResponse{} },
@@ -35,7 +35,7 @@ var Subscribe = &engine.Endpoint[*mmpb.SubscribeAlbumRequest, *mmpb.SubscribeAlb
 var Unsubscribe = &engine.Endpoint[*mmpb.UnsubscribeAlbumRequest, *mmpb.UnsubscribeAlbumResponse]{
 	Meta: engine.Meta{
 		Path: "/weapi/album/unsub", Method: "POST",
-		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn,
+		Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true,
 	},
 	Cache:   nil,
 	NewResp: func() *mmpb.UnsubscribeAlbumResponse { return &mmpb.UnsubscribeAlbumResponse{} },

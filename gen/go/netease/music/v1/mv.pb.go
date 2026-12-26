@@ -7,6 +7,7 @@
 package musicv1
 
 import (
+	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -657,7 +658,7 @@ var File_netease_music_v1_mv_proto protoreflect.FileDescriptor
 
 const file_netease_music_v1_mv_proto_rawDesc = "" +
 	"\n" +
-	"\x19netease/music/v1/mv.proto\x12\x10netease.music.v1\x1a\x1bnetease/music/v1/song.proto\"\xfe\x03\n" +
+	"\x19netease/music/v1/mv.proto\x12\x10netease.music.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1bnetease/music/v1/song.proto\"\xfe\x03\n" +
 	"\x02Mv\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x122\n" +
@@ -705,7 +706,13 @@ const file_netease_music_v1_mv_proto_rawDesc = "" +
 	"\x06offset\x18\x02 \x01(\x05R\x06offset\"Z\n" +
 	"\x15SubscribedMvsResponse\x12&\n" +
 	"\x03mvs\x18\x01 \x03(\v2\x14.netease.music.v1.MvR\x03mvs\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMoreB\xbd\x01\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore2\xd9\x03\n" +
+	"\tMvService\x12e\n" +
+	"\x05GetMv\x12\x1e.netease.music.v1.GetMvRequest\x1a\x1f.netease.music.v1.GetMvResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/mvs/{mv_id}\x12|\n" +
+	"\n" +
+	"SimilarMvs\x12#.netease.music.v1.SimilarMvsRequest\x1a$.netease.music.v1.SimilarMvsResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/api/v1/mvs/{mv_id}/similar\x12d\n" +
+	"\x06TopMvs\x12\x1f.netease.music.v1.TopMvsRequest\x1a .netease.music.v1.TopMvsResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/api/v1/mvs/top\x12\x80\x01\n" +
+	"\rSubscribedMvs\x12&.netease.music.v1.SubscribedMvsRequest\x1a'.netease.music.v1.SubscribedMvsResponse\"\x1e\x82\xd3\xe4\x93\x02\x18\x12\x16/api/v1/mvs/subscribedB\xbd\x01\n" +
 	"\x14com.netease.music.v1B\aMvProtoP\x01Z:github.com/VOD-Studio/kite/gen/go/netease/music/v1;musicv1\xa2\x02\x03NMX\xaa\x02\x10Netease.Music.V1\xca\x02\x10Netease\\Music\\V1\xe2\x02\x1cNetease\\Music\\V1\\GPBMetadata\xea\x02\x12Netease::Music::V1b\x06proto3"
 
 var (
@@ -741,8 +748,16 @@ var file_netease_music_v1_mv_proto_depIdxs = []int32{
 	0,  // 3: netease.music.v1.SimilarMvsResponse.mvs:type_name -> netease.music.v1.Mv
 	0,  // 4: netease.music.v1.TopMvsResponse.mvs:type_name -> netease.music.v1.Mv
 	0,  // 5: netease.music.v1.SubscribedMvsResponse.mvs:type_name -> netease.music.v1.Mv
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
+	2,  // 6: netease.music.v1.MvService.GetMv:input_type -> netease.music.v1.GetMvRequest
+	4,  // 7: netease.music.v1.MvService.SimilarMvs:input_type -> netease.music.v1.SimilarMvsRequest
+	6,  // 8: netease.music.v1.MvService.TopMvs:input_type -> netease.music.v1.TopMvsRequest
+	8,  // 9: netease.music.v1.MvService.SubscribedMvs:input_type -> netease.music.v1.SubscribedMvsRequest
+	3,  // 10: netease.music.v1.MvService.GetMv:output_type -> netease.music.v1.GetMvResponse
+	5,  // 11: netease.music.v1.MvService.SimilarMvs:output_type -> netease.music.v1.SimilarMvsResponse
+	7,  // 12: netease.music.v1.MvService.TopMvs:output_type -> netease.music.v1.TopMvsResponse
+	9,  // 13: netease.music.v1.MvService.SubscribedMvs:output_type -> netease.music.v1.SubscribedMvsResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
 	6,  // [6:6] is the sub-list for extension type_name
 	6,  // [6:6] is the sub-list for extension extendee
 	0,  // [0:6] is the sub-list for field type_name
@@ -762,7 +777,7 @@ func file_netease_music_v1_mv_proto_init() {
 			NumEnums:      0,
 			NumMessages:   10,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_netease_music_v1_mv_proto_goTypes,
 		DependencyIndexes: file_netease_music_v1_mv_proto_depIdxs,

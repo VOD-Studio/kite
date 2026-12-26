@@ -47,6 +47,20 @@ Then add one player to your shared layout, and cards wherever you need them:
 
 `api` on the player configures the shared core; cards use that same source. Plain HTML, Vue, Svelte, Astro, Dioxus, and Leptos can use these standard custom elements. Follow your framework's custom-element configuration where required.
 
+### Import only what you use
+
+Each entry shares the same playback core. Sizes are minified and gzipped, including Lit and excluding React:
+
+| Entry | Contents | Size |
+| --- | --- | --- |
+| `@violetjs/kite-player` | Playback core and data source, no UI | 4 KiB |
+| `@violetjs/kite-player/react/hooks` | Core and React hooks, no elements | 5 KiB |
+| `@violetjs/kite-player/element/playlist` | Registers `<kite-playlist>` | 17 KiB |
+| `@violetjs/kite-player/element/track` | Registers `<kite-track>` | 19 KiB |
+| `@violetjs/kite-player/element/player` | Registers `<kite-player>` | 36 KiB |
+| `@violetjs/kite-player/element` | Registers all three elements | 43 KiB |
+| `@violetjs/kite-player/react` | Hooks and components; bundlers drop unused ones | 5–43 KiB |
+
 ### On a static page
 
 No bundler is needed. The single-file build includes Lit, registers the elements, and exposes `KitePlayer`:
@@ -81,7 +95,7 @@ export function NowPlaying() {
 }
 ```
 
-`KitePlayer`, `KiteTrack`, and `KitePlaylist` wrap the custom elements and forward refs to them. `usePlayer`, `usePlayerState`, and `usePlaybackTime` share the same core, so custom UI can coexist with the elements. The React entry supports server-side rendering and registers elements on the client. In React Server Component frameworks, use these exports within a client component.
+`KitePlayer`, `KiteTrack`, and `KitePlaylist` wrap the custom elements and forward refs to them. `usePlayer`, `usePlayerState`, and `usePlaybackTime` share the same core, so custom UI can coexist with the elements. For a fully custom UI, import the hooks from `@violetjs/kite-player/react/hooks`: it never loads the elements, even without tree shaking. The React entry supports server-side rendering and registers elements on the client. In React Server Component frameworks, use these exports within a client component.
 
 ## Elements
 

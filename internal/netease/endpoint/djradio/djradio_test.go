@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/netease/session"
 )
 
@@ -19,21 +20,21 @@ func readFixture(t *testing.T, name string) []byte {
 	return b
 }
 
-// CateList:categories 是数组(旧社区文档写的是带 sub 的对象,真实上游不是)。
-func TestCateList_RealShape(t *testing.T) {
+// Categories:categories 是数组(旧社区文档写的是带 sub 的对象,真实上游不是)。
+func TestCategories_RealShape(t *testing.T) {
 	t.Parallel()
 
-	require.Equal(t, "/weapi/djradio/category/get", CateList.Meta.Path)
-	require.Equal(t, session.AuthAnonymous, CateList.Meta.Auth)
+	require.Equal(t, "/weapi/djradio/category/get", Categories.Meta.Path)
+	require.Equal(t, session.AuthAnonymous, Categories.Meta.Auth)
 
-	params, err := CateList.MapRequest(&CateListRequest{})
+	params, err := Categories.MapRequest(&mmpb.DjCategoriesRequest{})
 	require.NoError(t, err)
 	require.Empty(t, params)
 
-	resp, err := CateList.MapResponse(&CateListRequest{}, readFixture(t, "dj_catelist.json"))
+	resp, err := Categories.MapResponse(&mmpb.DjCategoriesRequest{}, readFixture(t, "dj_catelist.json"))
 	require.NoError(t, err)
 	require.Len(t, resp.Categories, 2)
-	require.Equal(t, int64(3), resp.Categories[0].ID)
+	require.Equal(t, int64(3), resp.Categories[0].GetId())
 	require.Equal(t, "情感", resp.Categories[0].Name)
 	require.Equal(t, "音乐播客", resp.Categories[1].Name)
 }
@@ -45,24 +46,24 @@ func TestPrograms_RealShape(t *testing.T) {
 	require.Equal(t, "/weapi/dj/program/byradio", Programs.Meta.Path)
 	require.Equal(t, session.AuthAnonymous, Programs.Meta.Auth)
 
-	req := &ProgramsRequest{RadioID: 792544462, Limit: 5, Offset: 0, Asc: false}
+	req := &mmpb.DjProgramsRequest{RadioId: 792544462, Limit: 5, Offset: 0, Asc: false}
 	params, err := Programs.MapRequest(req)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"radioId": "792544462", "limit": int32(5), "offset": int32(0), "asc": false}, params)
 
 	// limit<=0 时上游默认 30。
-	p2, err := Programs.MapRequest(&ProgramsRequest{RadioID: 1})
+	p2, err := Programs.MapRequest(&mmpb.DjProgramsRequest{RadioId: 1})
 	require.NoError(t, err)
 	require.Equal(t, int32(30), p2["limit"])
 
 	resp, err := Programs.MapResponse(req, readFixture(t, "dj_program_byradio.json"))
 	require.NoError(t, err)
-	require.Equal(t, int64(31), resp.Count)
-	require.True(t, resp.More)
+	require.Equal(t, int64(31), resp.GetTotal())
+	require.True(t, resp.GetHasMore())
 	require.Len(t, resp.Programs, 2)
 
 	p := resp.Programs[0]
-	require.Equal(t, int64(2066770638), p.ID)
+	require.Equal(t, int64(2066770638), p.GetId())
 	require.Equal(t, "Ssi那个石家庄人（四合院版本）", p.Name)
 	require.Equal(t, int64(22125), p.DurationMs)
 	require.Equal(t, int64(31), p.SerialNum)
@@ -71,12 +72,12 @@ func TestPrograms_RealShape(t *testing.T) {
 	require.Equal(t, int64(1692), p.LikedCount)
 	require.Equal(t, int64(48), p.ShareCount)
 	require.Equal(t, int64(209), p.CommentCount)
-	require.Equal(t, int64(1442398087), p.MainTrackID)
-	require.NotEmpty(t, p.CoverURL)
+	require.Equal(t, int64(1442398087), p.GetMainTrackId())
+	require.NotEmpty(t, p.GetCoverUrl())
 
 	// 节目内嵌 radio:主播字段在夹具里是 null,解码不应 panic 且应为 nil。
 	require.NotNil(t, p.Radio)
-	require.Equal(t, int64(792544462), p.Radio.ID)
+	require.Equal(t, int64(792544462), p.Radio.GetId())
 	require.Equal(t, "四只烤翅", p.Radio.Name)
 	require.Equal(t, "创作翻唱", p.Radio.Category)
 	require.Equal(t, "抖音热歌", p.Radio.SecondCategory)
@@ -86,9 +87,9 @@ func TestPrograms_RealShape(t *testing.T) {
 
 	// 节目自身的主播(dj)在列表响应里有值。
 	require.NotNil(t, p.Anchor)
-	require.Equal(t, int64(426366432), p.Anchor.UserID)
+	require.Equal(t, int64(426366432), p.Anchor.GetUserId())
 	require.Equal(t, "四十只烤翅", p.Anchor.Nickname)
-	require.NotEmpty(t, p.Anchor.AvatarURL)
+	require.NotEmpty(t, p.Anchor.GetAvatarUrl())
 }
 
 // ProgramDetail:顶层 program;夹具断言解码字段与上游真值一致。
@@ -98,17 +99,18 @@ func TestProgramDetail_RealShape(t *testing.T) {
 	require.Equal(t, "/weapi/dj/program/detail", ProgramDetail.Meta.Path)
 	require.Equal(t, session.AuthAnonymous, ProgramDetail.Meta.Auth)
 
-	req := &ProgramDetailRequest{ProgramID: 2066770638}
+	req := &mmpb.DjProgramDetailRequest{ProgramId: 2066770638}
 	params, err := ProgramDetail.MapRequest(req)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"id": "2066770638"}, params)
 
-	resp, err := ProgramDetail.MapResponse(req, readFixture(t, "dj_program_detail.json"))
+	full, err := ProgramDetail.MapResponse(req, readFixture(t, "dj_program_detail.json"))
 	require.NoError(t, err)
-	require.Equal(t, int64(2066770638), resp.ID)
+	resp := full.GetProgram()
+	require.Equal(t, int64(2066770638), resp.GetId())
 	require.Equal(t, "Ssi那个石家庄人（四合院版本）", resp.Name)
 	require.Equal(t, int64(22125), resp.DurationMs)
-	require.Equal(t, int64(1442398087), resp.MainTrackID)
+	require.Equal(t, int64(1442398087), resp.GetMainTrackId())
 	require.NotNil(t, resp.Anchor)
 	require.Equal(t, "四十只烤翅", resp.Anchor.Nickname)
 	require.NotNil(t, resp.Radio)
@@ -119,7 +121,7 @@ func TestProgramDetail_RealShape(t *testing.T) {
 func TestProgramDetail_MissingProgram(t *testing.T) {
 	t.Parallel()
 
-	_, err := ProgramDetail.MapResponse(&ProgramDetailRequest{}, []byte(`{"code":200}`))
+	_, err := ProgramDetail.MapResponse(&mmpb.DjProgramDetailRequest{}, []byte(`{"code":200}`))
 	require.ErrorContains(t, err, "program")
 }
 
@@ -131,17 +133,38 @@ func TestSubscribed_RealShape(t *testing.T) {
 	require.Equal(t, "/weapi/djradio/get/subed", Subscribed.Meta.Path)
 	require.Equal(t, session.AuthLoggedIn, Subscribed.Meta.Auth)
 
-	params, err := Subscribed.MapRequest(&SubscribedRequest{Limit: 30, Offset: 0})
+	params, err := Subscribed.MapRequest(&mmpb.SubscribedDjRadiosRequest{Limit: 30, Offset: 0})
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"limit": int32(30), "offset": int32(0), "total": true}, params)
 
 	// limit<=0 时上游默认 30。
-	p2, err := Subscribed.MapRequest(&SubscribedRequest{})
+	p2, err := Subscribed.MapRequest(&mmpb.SubscribedDjRadiosRequest{})
 	require.NoError(t, err)
 	require.Equal(t, int32(30), p2["limit"])
 
-	resp, err := Subscribed.MapResponse(&SubscribedRequest{}, readFixture(t, "dj_sublist_empty.json"))
+	resp, err := Subscribed.MapResponse(&mmpb.SubscribedDjRadiosRequest{}, readFixture(t, "dj_sublist_empty.json"))
 	require.NoError(t, err)
-	require.Empty(t, resp.DjRadios)
-	require.Zero(t, resp.Count)
+	require.Empty(t, resp.GetRadios())
+	require.Zero(t, resp.GetTotal())
+}
+
+// Subscribe:订阅 / 退订只有 path 不同;必须是需登录的写操作。
+func TestSubscribe(t *testing.T) {
+	t.Parallel()
+
+	require.True(t, Subscribe.Meta.Write)
+	require.Equal(t, session.AuthLoggedIn, Subscribe.Meta.Auth)
+
+	on := &mmpb.SubscribeDjRadioRequest{RadioId: 792544462, Subscribe: true}
+	off := &mmpb.SubscribeDjRadioRequest{RadioId: 792544462}
+	require.Equal(t, "/weapi/djradio/sub", Subscribe.PathFunc(on))
+	require.Equal(t, "/weapi/djradio/unsub", Subscribe.PathFunc(off))
+
+	params, err := Subscribe.MapRequest(off)
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"id": "792544462"}, params)
+
+	resp, err := Subscribe.MapResponse(on, []byte(`{"code":200}`))
+	require.NoError(t, err)
+	require.True(t, resp.GetSubscribed())
 }

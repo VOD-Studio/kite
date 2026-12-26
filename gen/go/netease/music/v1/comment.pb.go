@@ -7,6 +7,7 @@
 package musicv1
 
 import (
+	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -901,8 +902,8 @@ func (x *AddCommentRequest) GetContent() string {
 // AddComment 响应。
 type AddCommentResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 新评论 ID(上游匿名拦截验证受限,登录态下的实际回填形状留第二阶段核对;
-	// 拿不到时为 0,操作是否成功以调用不报错为准)。
+	// 新评论 ID。登录态下的上游回填形状尚未用真实账号核对,拿不到时为 0;
+	// 操作是否成功以调用不报错为准。
 	CommentId     int64 `protobuf:"varint,1,opt,name=comment_id,json=commentId,proto3" json:"comment_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1169,7 +1170,7 @@ var File_netease_music_v1_comment_proto protoreflect.FileDescriptor
 
 const file_netease_music_v1_comment_proto_rawDesc = "" +
 	"\n" +
-	"\x1enetease/music/v1/comment.proto\x12\x10netease.music.v1\"|\n" +
+	"\x1enetease/music/v1/comment.proto\x12\x10netease.music.v1\x1a\x1cgoogle/api/annotations.proto\"|\n" +
 	"\vCommentUser\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1a\n" +
 	"\bnickname\x18\x02 \x01(\tR\bnickname\x12\x1d\n" +
@@ -1266,7 +1267,15 @@ const file_netease_music_v1_comment_proto_rawDesc = "" +
 	"\x1dCOMMENT_SORT_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCOMMENT_SORT_TYPE_RECOMMEND\x10\x01\x12\x19\n" +
 	"\x15COMMENT_SORT_TYPE_HOT\x10\x02\x12\x1a\n" +
-	"\x16COMMENT_SORT_TYPE_TIME\x10\x03B\xc2\x01\n" +
+	"\x16COMMENT_SORT_TYPE_TIME\x10\x032\x9e\x06\n" +
+	"\x0eCommentService\x12t\n" +
+	"\vCommentList\x12$.netease.music.v1.CommentListRequest\x1a%.netease.music.v1.CommentListResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/comments\x12x\n" +
+	"\vHotComments\x12$.netease.music.v1.HotCommentsRequest\x1a%.netease.music.v1.HotCommentsResponse\"\x1c\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/comments/hot\x12t\n" +
+	"\n" +
+	"AddComment\x12#.netease.music.v1.AddCommentRequest\x1a$.netease.music.v1.AddCommentResponse\"\x1b\x82\xd3\xe4\x93\x02\x15:\x01*\"\x10/api/v1/comments\x12\x8f\x01\n" +
+	"\fReplyComment\x12%.netease.music.v1.ReplyCommentRequest\x1a&.netease.music.v1.ReplyCommentResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/api/v1/comments/{comment_id}/replies\x12\x89\x01\n" +
+	"\vLikeComment\x12$.netease.music.v1.LikeCommentRequest\x1a%.netease.music.v1.LikeCommentResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/api/v1/comments/{comment_id}/like\x12\x87\x01\n" +
+	"\rDeleteComment\x12&.netease.music.v1.DeleteCommentRequest\x1a'.netease.music.v1.DeleteCommentResponse\"%\x82\xd3\xe4\x93\x02\x1f*\x1d/api/v1/comments/{comment_id}B\xc2\x01\n" +
 	"\x14com.netease.music.v1B\fCommentProtoP\x01Z:github.com/VOD-Studio/kite/gen/go/netease/music/v1;musicv1\xa2\x02\x03NMX\xaa\x02\x10Netease.Music.V1\xca\x02\x10Netease\\Music\\V1\xe2\x02\x1cNetease\\Music\\V1\\GPBMetadata\xea\x02\x12Netease::Music::V1b\x06proto3"
 
 var (
@@ -1316,8 +1325,20 @@ var file_netease_music_v1_comment_proto_depIdxs = []int32{
 	0,  // 10: netease.music.v1.AddCommentRequest.resource_type:type_name -> netease.music.v1.CommentResourceType
 	0,  // 11: netease.music.v1.ReplyCommentRequest.resource_type:type_name -> netease.music.v1.CommentResourceType
 	0,  // 12: netease.music.v1.DeleteCommentRequest.resource_type:type_name -> netease.music.v1.CommentResourceType
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
+	5,  // 13: netease.music.v1.CommentService.CommentList:input_type -> netease.music.v1.CommentListRequest
+	7,  // 14: netease.music.v1.CommentService.HotComments:input_type -> netease.music.v1.HotCommentsRequest
+	11, // 15: netease.music.v1.CommentService.AddComment:input_type -> netease.music.v1.AddCommentRequest
+	13, // 16: netease.music.v1.CommentService.ReplyComment:input_type -> netease.music.v1.ReplyCommentRequest
+	9,  // 17: netease.music.v1.CommentService.LikeComment:input_type -> netease.music.v1.LikeCommentRequest
+	15, // 18: netease.music.v1.CommentService.DeleteComment:input_type -> netease.music.v1.DeleteCommentRequest
+	6,  // 19: netease.music.v1.CommentService.CommentList:output_type -> netease.music.v1.CommentListResponse
+	8,  // 20: netease.music.v1.CommentService.HotComments:output_type -> netease.music.v1.HotCommentsResponse
+	12, // 21: netease.music.v1.CommentService.AddComment:output_type -> netease.music.v1.AddCommentResponse
+	14, // 22: netease.music.v1.CommentService.ReplyComment:output_type -> netease.music.v1.ReplyCommentResponse
+	10, // 23: netease.music.v1.CommentService.LikeComment:output_type -> netease.music.v1.LikeCommentResponse
+	16, // 24: netease.music.v1.CommentService.DeleteComment:output_type -> netease.music.v1.DeleteCommentResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
 	13, // [13:13] is the sub-list for extension type_name
 	13, // [13:13] is the sub-list for extension extendee
 	0,  // [0:13] is the sub-list for field type_name
@@ -1336,7 +1357,7 @@ func file_netease_music_v1_comment_proto_init() {
 			NumEnums:      2,
 			NumMessages:   15,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_netease_music_v1_comment_proto_goTypes,
 		DependencyIndexes: file_netease_music_v1_comment_proto_depIdxs,

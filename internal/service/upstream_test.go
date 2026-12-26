@@ -2,8 +2,7 @@
 
 package service
 
-// 真实上游冒烟:对网易云真实接口逐个调用服务端实际使用的 service 方法
-// (评论域 #28 Phase A 尚无 service rpc,对应用例直连 endpoint 声明执行)。
+// 真实上游冒烟:对网易云真实接口逐个调用服务端实际使用的 service 方法。
 //
 // 为什么需要它:服务端 RPC 曾有 5 个对真实上游不可用(2 个 NOT_FOUND,3 个「成功但返回空」),
 // 而所有单元测试都是绿的——夹具是手写的,与解码器出自同一个假设,上游改了路径 / 字段名 / 字段类型
@@ -27,9 +26,6 @@ import (
 
 	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 	"github.com/VOD-Studio/kite/internal/cache"
-	commentendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/comment"
-	mvendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/mv"
-	toplistendpoint "github.com/VOD-Studio/kite/internal/netease/endpoint/toplist"
 	"github.com/VOD-Studio/kite/internal/netease/engine"
 )
 
@@ -45,6 +41,8 @@ const (
 	// 不能拿来做热评冒烟;ID 与 endpoint/playlist 的 testdata 夹具同源)。
 	commentMvID      = 14514682
 	stablePlaylistID = 2219770152
+	djRadioID        = 792544462  // 「四只烤翅」电台(已完结存档,长期稳定)
+	djProgramID      = 2066770638 // 该电台第 31 期(与 endpoint/djradio 夹具同源)
 )
 
 type smokeCase struct {
@@ -67,6 +65,7 @@ func TestUpstreamSmoke(t *testing.T) {
 	playlist, user := NewPlaylistServer(eng), NewUserServer(eng)
 	recommend, search := NewRecommendServer(eng), NewSearchServer(eng)
 	authsrv := NewAuthServer(eng)
+	toplist, mv, comment, dj := NewToplistServer(eng), NewMvServer(eng), NewCommentServer(eng), NewDjRadioServer(eng)
 
 	cases := []smokeCase{
 		// --- 登录(匿名可验证的子集:取二维码 key / 匿名登录态) ---
@@ -221,38 +220,37 @@ func TestUpstreamSmoke(t *testing.T) {
 			return user.DetailByName(c, &mmpb.DetailByNameRequest{Nickname: "网易云音乐"})
 		}, nil},
 
-		// --- 评论(#28 Phase A:proto 只落消息、无 service rpc,直连 endpoint;
-		//     第二阶段建模 CommentService 后改走 service 方法) ---
+		// --- 评论 ---
 		{"Comment.List(song)", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, commentendpoint.List, &mmpb.CommentListRequest{
+			return comment.CommentList(c, &mmpb.CommentListRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_SONG, ResourceId: songID, PageSize: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
 			require.NotEmpty(t, r.(*mmpb.CommentListResponse).GetComments())
 		}},
 		{"Comment.List(playlist)", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, commentendpoint.List, &mmpb.CommentListRequest{
+			return comment.CommentList(c, &mmpb.CommentListRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_PLAYLIST, ResourceId: playlistID, PageSize: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
 			require.NotEmpty(t, r.(*mmpb.CommentListResponse).GetComments())
 		}},
 		{"Comment.List(album)", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, commentendpoint.List, &mmpb.CommentListRequest{
+			return comment.CommentList(c, &mmpb.CommentListRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_ALBUM, ResourceId: albumID, PageSize: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
 			require.NotEmpty(t, r.(*mmpb.CommentListResponse).GetComments())
 		}},
 		{"Comment.List(mv)", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, commentendpoint.List, &mmpb.CommentListRequest{
+			return comment.CommentList(c, &mmpb.CommentListRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_MV, ResourceId: commentMvID, PageSize: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
 			require.NotEmpty(t, r.(*mmpb.CommentListResponse).GetComments())
 		}},
 		{"Comment.Hot(song)", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, commentendpoint.Hot, &mmpb.HotCommentsRequest{
+			return comment.HotComments(c, &mmpb.HotCommentsRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_SONG, ResourceId: songID, Limit: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
@@ -261,26 +259,22 @@ func TestUpstreamSmoke(t *testing.T) {
 		{"Comment.Hot(playlist)", func(c context.Context) (proto.Message, error) {
 			// 不用热歌榜(3778678):榜单歌单的热评随榜单更新清空(total 归零),
 			// 2026-10 实测同日先有 1450 条后清空;用稳定的普通歌单(仓库夹具同款)。
-			return engine.Execute(eng, c, commentendpoint.Hot, &mmpb.HotCommentsRequest{
+			return comment.HotComments(c, &mmpb.HotCommentsRequest{
 				ResourceType: mmpb.CommentResourceType_COMMENT_RESOURCE_TYPE_PLAYLIST, ResourceId: stablePlaylistID, Limit: 3,
 			})
 		}, func(t *testing.T, r proto.Message) {
 			require.NotEmpty(t, r.(*mmpb.HotCommentsResponse).GetHotComments())
 		}},
-		// --- MV(#32 第一阶段)---
-		// 只有 endpoint 声明、无 service 方法,直接经 engine.Execute 冒烟
-		// (第二阶段 MvService 落地后换回 server 方法,与本文件其余用例一致)。
-		// SubscribedMvs(收藏 MV 列表)需登录态,不在此列;上游对匿名调用
-		// 恒返回空列表,带 cookie 的真实验证由 CLI `kite mv subscribed` 承接。
+		// --- MV(SubscribedMvs 需登录态,不在此列) ---
 		{"Mv.GetMv", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, mvendpoint.Detail, &mmpb.GetMvRequest{MvId: mvID})
+			return mv.GetMv(c, &mmpb.GetMvRequest{MvId: mvID})
 		}, func(t *testing.T, r proto.Message) {
-			mv := r.(*mmpb.GetMvResponse).GetMv()
-			require.Equal(t, "广岛之恋", mv.GetName())
-			require.NotEmpty(t, mv.GetUrls(), "多清晰度播放地址为空——brs 解析可能与上游不符")
+			got := r.(*mmpb.GetMvResponse).GetMv()
+			require.Equal(t, "广岛之恋", got.GetName())
+			require.NotEmpty(t, got.GetUrls(), "多清晰度播放地址为空——brs 解析可能与上游不符")
 		}},
 		{"Mv.TopMvs", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, mvendpoint.Top, &mmpb.TopMvsRequest{})
+			return mv.TopMvs(c, &mmpb.TopMvsRequest{})
 		}, func(t *testing.T, r proto.Message) {
 			mvs := r.(*mmpb.TopMvsResponse).GetMvs()
 			require.NotEmpty(t, mvs, "MV 排行榜为空——解码器可能与上游现行响应形状不符")
@@ -289,18 +283,16 @@ func TestUpstreamSmoke(t *testing.T) {
 			require.Positive(t, mvs[0].GetPlayCount())
 		}},
 		{"Mv.SimilarMvs", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, mvendpoint.Similar, &mmpb.SimilarMvsRequest{MvId: mvID})
+			return mv.SimilarMvs(c, &mmpb.SimilarMvsRequest{MvId: mvID})
 		}, func(t *testing.T, r proto.Message) {
 			mvs := r.(*mmpb.SimilarMvsResponse).GetMvs()
 			require.NotEmpty(t, mvs, "相关 MV 为空——解码器可能与上游现行响应形状不符")
 			require.NotEmpty(t, mvs[0].GetName())
 			require.Positive(t, mvs[0].GetDurationMs(), "时长为 0 说明 duration 字段名与上游不符")
 		}},
-		// --- 排行榜(#29 第一阶段)---
-		// 只有 endpoint 声明、无 service 方法,直接经 engine.Execute 冒烟
-		// (第二阶段 ToplistService 落地后换回 server 方法,与本文件其余用例一致)。
+		// --- 排行榜 ---
 		{"Toplist.List", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, toplistendpoint.List, &mmpb.ToplistsRequest{})
+			return toplist.Toplists(c, &mmpb.ToplistsRequest{})
 		}, func(t *testing.T, r proto.Message) {
 			tl := r.(*mmpb.ToplistsResponse).GetToplists()
 			require.NotEmpty(t, tl, "榜单列表为空——解码器可能与上游现行响应形状不符")
@@ -308,7 +300,7 @@ func TestUpstreamSmoke(t *testing.T) {
 			require.Positive(t, tl[0].GetTrackCount())
 		}},
 		{"Toplist.Detail", func(c context.Context) (proto.Message, error) {
-			return engine.Execute(eng, c, toplistendpoint.Detail, &mmpb.ToplistDetailRequest{})
+			return toplist.ToplistDetail(c, &mmpb.ToplistDetailRequest{})
 		}, func(t *testing.T, r proto.Message) {
 			tl := r.(*mmpb.ToplistDetailResponse).GetToplists()
 			require.NotEmpty(t, tl, "榜单详情为空——解码器可能与上游现行响应形状不符")
@@ -319,6 +311,34 @@ func TestUpstreamSmoke(t *testing.T) {
 				}
 			}
 			require.NotZero(t, withPreview, "没有任何榜单带前三歌曲概要——概要字段名可能与上游不符")
+		}},
+
+		// --- 主播电台(SubscribedDjRadios 需登录态,不在此列) ---
+		{"DjRadio.DjCategories", func(c context.Context) (proto.Message, error) {
+			return dj.DjCategories(c, &mmpb.DjCategoriesRequest{})
+		}, func(t *testing.T, r proto.Message) {
+			cats := r.(*mmpb.DjCategoriesResponse).GetCategories()
+			require.NotEmpty(t, cats, "分类列表为空——解码器可能与上游现行响应形状不符")
+			require.Equal(t, int64(3), cats[0].GetId(), "首个分类应是「情感」(id=3),变了请同步夹具")
+			require.NotEmpty(t, cats[0].GetName())
+		}},
+		{"DjRadio.DjPrograms", func(c context.Context) (proto.Message, error) {
+			return dj.DjPrograms(c, &mmpb.DjProgramsRequest{RadioId: djRadioID, Limit: 3})
+		}, func(t *testing.T, r proto.Message) {
+			resp := r.(*mmpb.DjProgramsResponse)
+			require.NotEmpty(t, resp.GetPrograms(), "节目列表为空——解码器可能与上游现行响应形状不符")
+			require.Positive(t, resp.GetTotal(), "上游应返回总数")
+			require.NotEmpty(t, resp.GetPrograms()[0].GetName())
+			require.NotZero(t, resp.GetPrograms()[0].GetMainTrackId(), "mainTrackId 为 0——字段名可能与上游不符")
+		}},
+		{"DjRadio.DjProgramDetail", func(c context.Context) (proto.Message, error) {
+			return dj.DjProgramDetail(c, &mmpb.DjProgramDetailRequest{ProgramId: djProgramID})
+		}, func(t *testing.T, r proto.Message) {
+			p := r.(*mmpb.DjProgramDetailResponse).GetProgram()
+			require.Equal(t, int64(djProgramID), p.GetId())
+			require.NotEmpty(t, p.GetName())
+			require.NotZero(t, p.GetMainTrackId())
+			require.NotNil(t, p.GetRadio(), "详情应内嵌所属电台")
 		}},
 	}
 

@@ -2,13 +2,29 @@ syntax = "proto3";
 
 package netease.music.v1;
 
+import "google/api/annotations.proto";
+
 option go_package = "github.com/VOD-Studio/kite/gen/go/netease/music/v1;mmpb";
 
 // 排行榜域(issue #29)。榜单即歌单:Toplist.id 可直接用于歌单接口
-// (PlaylistService/GetPlaylist 等)读取完整曲目。
-//
-// 第一阶段只有消息建模,ToplistService rpc 在第二阶段接入;endpoint 声明
-// (internal/netease/endpoint/toplist)与 CLI(kite toplist)已先用这些消息。
+// (PlaylistService/AllTracks 等)分页读取完整曲目。
+
+// ToplistService 提供官方榜单的查询。
+service ToplistService {
+  // Toplists 获取全部官方榜单(不含歌曲概要)。
+  rpc Toplists(ToplistsRequest) returns (ToplistsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/toplists"
+    };
+  }
+
+  // ToplistDetail 获取全部官方榜单,四个主榜各带前三歌曲概要。
+  rpc ToplistDetail(ToplistDetailRequest) returns (ToplistDetailResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/toplists/detail"
+    };
+  }
+}
 
 // Toplist 是一个官方榜单。
 message Toplist {

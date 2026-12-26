@@ -22,6 +22,12 @@ var (
 	// ErrInvalidResponse 表示上游返回了无法解析的响应。
 	ErrInvalidResponse = errors.New("上游响应格式无效")
 
+	// ErrInvalidArgument 表示调用方给的请求参数不合法，请求没有发往上游。
+	ErrInvalidArgument = errors.New("请求参数无效")
+
+	// ErrRejected 表示上游正常应答但拒绝了这次写操作（业务码既非成功也不属于上面各类）。
+	ErrRejected = errors.New("上游拒绝了请求")
+
 	// ErrUnsupportedPlatform 表示不支持的平台。
 	ErrUnsupportedPlatform = errors.New("不支持的平台")
 )

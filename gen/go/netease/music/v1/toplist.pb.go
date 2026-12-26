@@ -7,6 +7,7 @@
 package musicv1
 
 import (
+	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -357,7 +358,7 @@ var File_netease_music_v1_toplist_proto protoreflect.FileDescriptor
 
 const file_netease_music_v1_toplist_proto_rawDesc = "" +
 	"\n" +
-	"\x1enetease/music/v1/toplist.proto\x12\x10netease.music.v1\"\xa5\x02\n" +
+	"\x1enetease/music/v1/toplist.proto\x12\x10netease.music.v1\x1a\x1cgoogle/api/annotations.proto\"\xa5\x02\n" +
 	"\aToplist\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -377,7 +378,10 @@ const file_netease_music_v1_toplist_proto_rawDesc = "" +
 	"\btoplists\x18\x01 \x03(\v2\x19.netease.music.v1.ToplistR\btoplists\"\x16\n" +
 	"\x14ToplistDetailRequest\"N\n" +
 	"\x15ToplistDetailResponse\x125\n" +
-	"\btoplists\x18\x01 \x03(\v2\x19.netease.music.v1.ToplistR\btoplistsB\xc2\x01\n" +
+	"\btoplists\x18\x01 \x03(\v2\x19.netease.music.v1.ToplistR\btoplists2\x81\x02\n" +
+	"\x0eToplistService\x12k\n" +
+	"\bToplists\x12!.netease.music.v1.ToplistsRequest\x1a\".netease.music.v1.ToplistsResponse\"\x18\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/toplists\x12\x81\x01\n" +
+	"\rToplistDetail\x12&.netease.music.v1.ToplistDetailRequest\x1a'.netease.music.v1.ToplistDetailResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/toplists/detailB\xc2\x01\n" +
 	"\x14com.netease.music.v1B\fToplistProtoP\x01Z:github.com/VOD-Studio/kite/gen/go/netease/music/v1;musicv1\xa2\x02\x03NMX\xaa\x02\x10Netease.Music.V1\xca\x02\x10Netease\\Music\\V1\xe2\x02\x1cNetease\\Music\\V1\\GPBMetadata\xea\x02\x12Netease::Music::V1b\x06proto3"
 
 var (
@@ -405,8 +409,12 @@ var file_netease_music_v1_toplist_proto_depIdxs = []int32{
 	1, // 0: netease.music.v1.Toplist.preview_tracks:type_name -> netease.music.v1.ToplistPreviewTrack
 	0, // 1: netease.music.v1.ToplistsResponse.toplists:type_name -> netease.music.v1.Toplist
 	0, // 2: netease.music.v1.ToplistDetailResponse.toplists:type_name -> netease.music.v1.Toplist
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
+	2, // 3: netease.music.v1.ToplistService.Toplists:input_type -> netease.music.v1.ToplistsRequest
+	4, // 4: netease.music.v1.ToplistService.ToplistDetail:input_type -> netease.music.v1.ToplistDetailRequest
+	3, // 5: netease.music.v1.ToplistService.Toplists:output_type -> netease.music.v1.ToplistsResponse
+	5, // 6: netease.music.v1.ToplistService.ToplistDetail:output_type -> netease.music.v1.ToplistDetailResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
 	3, // [3:3] is the sub-list for extension type_name
 	3, // [3:3] is the sub-list for extension extendee
 	0, // [0:3] is the sub-list for field type_name
@@ -425,7 +433,7 @@ func file_netease_music_v1_toplist_proto_init() {
 			NumEnums:      0,
 			NumMessages:   6,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_netease_music_v1_toplist_proto_goTypes,
 		DependencyIndexes: file_netease_music_v1_toplist_proto_depIdxs,

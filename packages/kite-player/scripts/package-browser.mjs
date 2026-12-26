@@ -32,10 +32,22 @@ async function finishAnimations(page) {
 export async function checkBrowser(consumer) {
   const html = await readFile(join(consumer, "index.html"));
   const javascript = await readFile(join(consumer, "browser.js"));
+  // entries.mjs 打包好的元素入口,及各自应当注册的元素。
+  const expected = JSON.parse(await readFile(join(consumer, "entries/expected.json"), "utf8"));
+  const entries = new Map();
+  for (const id of Object.keys(expected)) {
+    entries.set(`/entries/${id}.js`, await readFile(join(consumer, `entries/${id}.js`)));
+  }
   const server = createServer((request, response) => {
     if (request.url === "/") response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
     else if (request.url === "/browser.js")
       response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(javascript);
+    else if (request.url === "/blank")
+      response
+        .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+        .end("<!doctype html><link rel=icon href=data:,>");
+    else if (entries.has(request.url))
+      response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" }).end(entries.get(request.url));
     else response.writeHead(404).end();
   });
   await new Promise((resolve, reject) => {
@@ -192,9 +204,25 @@ export async function checkBrowser(consumer) {
     await panel.getByRole("button", { name: "收起", exact: true }).click();
     await finishAnimations(page);
     await panel.waitFor({ state: "hidden" });
+
+    // Each element entry registers and renders exactly the elements it names.
+    for (const [id, tags] of Object.entries(expected)) {
+      await page.goto(`${origin}/blank`);
+      const registered = await page.evaluate(async (url) => {
+        await import(url);
+        const all = ["kite-player", "kite-track", "kite-playlist"].filter((tag) => customElements.get(tag));
+        for (const tag of all) {
+          const element = document.body.appendChild(document.createElement(tag));
+          await element.updateComplete;
+          if (!element.shadowRoot?.adoptedStyleSheets.length) throw new Error(`${tag} rendered without its styles`);
+        }
+        return all;
+      }, `/entries/${id}.js`);
+      assert.deepEqual(registered, tags, `${id} must register only its own elements`);
+    }
     assert.deepEqual(errors, [], "The installed player must run without browser errors or external/audio requests");
     console.log(
-      "Chromium accepted: playback, media metadata, queue/rights, lyrics/seek, immersive transitions, cards and mobile reopen",
+      "Chromium accepted: playback, media metadata, queue/rights, lyrics/seek, immersive transitions, cards, mobile reopen and per-element entries",
     );
   } finally {
     if (browser) await browser.close();

@@ -140,10 +140,12 @@ try {
       "react-jsx",
       "browser.ts",
       "types.tsx",
+      "types-entries.tsx",
     ],
     consumer,
   );
   run(process.execPath, ["bundle.mjs"], consumer);
+  run(process.execPath, ["entries.mjs"], consumer);
   await checkBrowser(consumer);
 
   assert.equal(digest(await readFile(tarball), "sha256"), sha256, "Tarball changed during acceptance");

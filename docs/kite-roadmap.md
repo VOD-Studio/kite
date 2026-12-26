@@ -76,7 +76,7 @@
 ### 工程化(原有)
 
 - **goreleaser**:tag 触发 GitHub Actions,产 macOS(arm64/amd64)/Linux/Windows 二进制 + checksums;`brew tap` 后置
-- **CLI 层测试**:命令构造单测(flag 解析、required 校验、命令树完整性——78 RPC 与命令一一对应的守护测试);kit 的 session/output 单测
+- **CLI 层测试**:命令构造单测(flag 解析、required 校验、命令树完整性——RPC 与命令一一对应的守护测试);kit 的 session/output 单测
 - 文档:`kite <cmd> --help` 已自足,补 `docs/kite.md` 用户手册(安装/登录/常用流)
 
 ### 可发现性与补全(新增,详见 CONTEXT.md「kite CLI」段术语)
@@ -96,7 +96,7 @@
 
 - **范围扩大**:从「单曲播放屏重写」升级为完整 TUI 客户端——侧边栏导航 + 列表主区 + 常驻 mini-player + 全屏播放页 + 详情页多 tab。播放屏降级为其中的一个视图。
 - **新增 `kite tui` 入口**:完整 TUI 客户端,不抢占裸跑 onboarding(工具型定位不变)。CLI 子命令全部保留,与 TUI 平行。
-- **架构**:插件式 view 注册(容纳 78 RPC + proto 未建域占位),三层运行时(service 层 / CLI / TUI 各走各路)。「先 CLI 后 TUI」是开发顺序,非运行时耦合。
+- **架构**:插件式 view 注册(容纳已建模 RPC + proto 未建域占位),三层运行时(service 层 / CLI / TUI 各走各路)。「先 CLI 后 TUI」是开发顺序,非运行时耦合。
 - **视觉**:封面驱动动态色 + 真实图片(oh-my-pi 式协议矩阵)+ shimmer 加载态(oh-my-pi classic 算法,亮带扫过)。
 - 详见 [PRD-0016](../prd/0016-kite-播放屏tui重写.md) 与 [ADR: tui-client-architecture](../adr/tui-client-architecture.md)。
 
@@ -107,9 +107,9 @@
 
 ---
 
-## 接口覆盖(78/357)
+## 接口覆盖
 
-proto 已建模 78 RPC 并全部接入 CLI;上游蓝图约 357。剩余域(评论 / MV / 排行榜 / 电台 / 云盘 / 签到)由 issue #34 统一追踪,各域独立 issue(#28–#33),开工走「grilling → PRD → 分支」流程。接口增长受 `rpc_guard_test.go` 守护:新增 rpc 必须接 CLI 或显式登记。
+proto 已建模的 RPC 全部接入 CLI,数量以 `proto/` 为准(上游蓝图约 357)。排行榜(#29)、MV(#32)、评论(#28)、主播电台(#33)已完成 endpoint + CLI + proto/REST,TUI 视图随 PRD-0016;未建模的是云盘(#30)与签到 / 云贝(#31),由 issue #34 统一追踪。开工走「grilling → PRD → 分支」流程。接口增长受 `rpc_guard_test.go` 守护:新增 rpc 必须接 CLI 或显式登记。
 
 ## 不做清单(明确排除)
 

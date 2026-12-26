@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	mmpb "github.com/VOD-Studio/kite/gen/go/netease/music/v1"
 )
@@ -187,11 +188,51 @@ var specs = []serviceSpec{
 		},
 		CustomReason: "取全量后筛选分页的组合调用(compose.UserPlaylists),手写在 user.go",
 	},
+	{
+		File: mmpb.File_netease_music_v1_toplist_proto, PkgAlias: "toplistendpoint", PkgPath: endpointRoot + "toplist",
+		Forwards: map[string]forward{
+			"Toplists":      {Var: "List"},
+			"ToplistDetail": {Var: "Detail"},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_mv_proto, PkgAlias: "mvendpoint", PkgPath: endpointRoot + "mv",
+		Forwards: map[string]forward{
+			"GetMv":         {Var: "Detail"},
+			"SimilarMvs":    {Var: "Similar"},
+			"TopMvs":        {Var: "Top"},
+			"SubscribedMvs": {Var: "Subscribed"},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_comment_proto, PkgAlias: "commentendpoint", PkgPath: endpointRoot + "comment",
+		Forwards: map[string]forward{
+			"CommentList":   {Var: "List"},
+			"HotComments":   {Var: "Hot"},
+			"AddComment":    {Var: "Add", Override: true},
+			"ReplyComment":  {Var: "Reply", Override: true},
+			"LikeComment":   {Var: "Like", Override: true},
+			"DeleteComment": {Var: "Delete", Override: true},
+		},
+	},
+	{
+		File: mmpb.File_netease_music_v1_djradio_proto, PkgAlias: "djradioendpoint", PkgPath: endpointRoot + "djradio",
+		Forwards: map[string]forward{
+			"DjCategories":       {Var: "Categories"},
+			"DjPrograms":         {Var: "Programs"},
+			"DjProgramDetail":    {Var: "ProgramDetail"},
+			"SubscribedDjRadios": {Var: "Subscribed"},
+			"SubscribeDjRadio":   {Var: "Subscribe", Override: true},
+		},
+	},
 }
 
 // Generate 生成全部 service 转发文件。proto 里出现未登记的 rpc 时返回错误——
 // 调用方(生成器 / 新鲜度测试)据此强制显式选择转发或手写。
 func Generate() ([]File, error) {
+	if err := checkAllServicesDeclared(); err != nil {
+		return nil, err
+	}
 	var out []File
 	for _, spec := range specs {
 		services := spec.File.Services()
@@ -208,6 +249,28 @@ func Generate() ([]File, error) {
 		}
 	}
 	return out, nil
+}
+
+// checkAllServicesDeclared 保证包内每个含 service 的 proto 文件都在 specs 里,
+// 新增 proto 文件时不会整个 service 静默漏掉。
+func checkAllServicesDeclared() error {
+	declared := map[string]bool{}
+	for _, spec := range specs {
+		declared[spec.File.Path()] = true
+	}
+	var missing []string
+	protoregistry.GlobalFiles.RangeFilesByPackage(mmpb.File_netease_music_v1_song_proto.Package(),
+		func(fd protoreflect.FileDescriptor) bool {
+			if fd.Services().Len() > 0 && !declared[fd.Path()] {
+				missing = append(missing, fd.Path())
+			}
+			return true
+		})
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return fmt.Errorf("以下 proto 含 service 但未在 internal/servicegen 的 specs 登记: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 // generateService 生成单个 service 的转发文件;没有可生成方法(全手写)时返回 nil。

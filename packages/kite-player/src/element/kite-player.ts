@@ -3,11 +3,10 @@ import { classMap } from "lit/directives/class-map.js";
 import { guard } from "lit/directives/guard.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { keyed } from "lit/directives/keyed.js";
-import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { firstSungIndex, formatTime, lineUnits, wordProgress } from "../core/lyrics";
 import { modeLabels, type Player } from "../core/player";
-import type { Lyrics, PlayerState, Playlist, Quality, Track } from "../core/types";
+import type { Lyrics, PlayerState, Quality, Track } from "../core/types";
 import { blob, coverPh, eq, icons } from "./icons";
 import {
   apply as applyMorph,
@@ -19,7 +18,8 @@ import {
   frame as morphFrame,
   play as playMorph,
 } from "./morph";
-import { playerSheet } from "./styles";
+import { QueueSheet } from "./queue-sheet";
+import { playerSheet } from "./styles/player";
 import {
   $,
   artists,
@@ -35,7 +35,6 @@ import {
   playerFor,
   readFlag,
   toastEvent,
-  unplayableMessage,
   writeFlag,
 } from "./util";
 
@@ -61,9 +60,6 @@ const flingSpeed = 0.35;
 const easeOut = "cubic-bezier(.2,.85,.25,1)";
 const morphOpen = { duration: 460, ease: cubicBezier(0.2, 0.85, 0.25, 1) };
 const morphClose = { duration: 420, ease: cubicBezier(0.2, 0.85, 0.25, 1) };
-/** tabs 滚动与指示条共用的缓动与时长:与 CSS 变量 --ease、.tabs .ind 的 transition 保持一致,两个动画才能锁定同步。 */
-const tabsEase = cubicBezier(0.2, 0.85, 0.25, 1);
-const tabsDur = 460;
 
 // 封面页 ↔ 歌词页的进度。注册成不继承的属性:只写在用到它的几个元素上,改动时不会让整棵歌词树重新计算样式。
 // 浏览器不支持时退回普通变量,照样能用。同一页面加载两份本包时第二次注册会抛错,忽略即可。
@@ -102,7 +98,6 @@ interface Ui {
   mode: Mode;
   view: View;
   immersive: boolean;
-  sheet: boolean;
   idle: boolean;
   mobile: boolean;
   trans: boolean;
@@ -114,17 +109,6 @@ interface Ui {
   tipOn: boolean;
   dragging: boolean;
   dragPct: number;
-  // 播放列表抽屉
-  tab: string;
-  /** 第一次打开后才渲染抽屉内容。 */
-  sheetReady: boolean;
-  /** 选中 tab 指示条的实测位置与宽度(px,相对 .tabs)。 */
-  indX: number;
-  indW: number;
-  sheetStatus: "ready" | "loading" | "error";
-  sheetMessage: string;
-  sheetTracks: Track[];
-  sheetName: string;
   /** 上一次显示过的音质标签:标签淡出时文字不能先变空。 */
   lastBadge: [string, string];
 }
@@ -164,7 +148,6 @@ export class KitePlayerElement extends LitElement {
     mode: "bar",
     view: "cover",
     immersive: false,
-    sheet: false,
     idle: false,
     mobile: false,
     trans: readFlag("kite-player:trans", true),
@@ -175,24 +158,18 @@ export class KitePlayerElement extends LitElement {
     tipOn: false,
     dragging: false,
     dragPct: 0,
-    tab: "",
-    sheetReady: false,
-    indX: 0,
-    indW: 0,
-    sheetStatus: "ready",
-    sheetMessage: "",
-    sheetTracks: [],
-    sheetName: "",
     lastBadge: ["", ""],
   };
   private cleanup: (() => void)[] = [];
-  private tabsRO?: ResizeObserver;
-  /** 进行中的标签条滚动动画帧;0 表示空闲。 */
-  private tabsAnim = 0;
-  /** 点击切换 tab 后、居中动画接手前的窗口里挂起瞬时对齐(pickTab 置位,slideTabs 解除)。 */
-  private tabsHold = false;
-  /** 无 ResizeObserver 的老内核降级监听窗口 resize,只绑一次。 */
-  private tabsWatch = false;
+  /** 播放列表抽屉:状态、加载与标签条动画都由它自己管理,随元素挂载 / 移除自动启停。 */
+  private queue = new QueueSheet(this, {
+    root: () => this.renderRoot,
+    player: () => this.player,
+    playlistIds: () => this.playlistIds(),
+    toast: (message) => this.toast(message),
+    cycleMode: () => this.cycleMode(false),
+    onClose: () => this.resetIdle(),
+  });
   /** initial 属性只在首次挂载生效一次;重连不重置用户已切换的形态。 */
   private bootstrapped = false;
   private lineEls: HTMLElement[] = [];
@@ -250,7 +227,6 @@ export class KitePlayerElement extends LitElement {
   private timers = { idle: 0, resume: 0, toast: 0, tip: 0, swallow: 0 };
   private scrollState = { last: 0, acc: 0 };
   private scrollLocked = false;
-  private tabPlaylists = new Map<string, Playlist>();
 
   constructor() {
     super();
@@ -282,8 +258,6 @@ export class KitePlayerElement extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.tabsRO?.disconnect();
-    cancelAnimationFrame(this.tabsAnim);
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     for (const t of Object.values(this.timers)) clearTimeout(t);
@@ -306,7 +280,7 @@ export class KitePlayerElement extends LitElement {
   /** close 收起回播放条(沉浸模式也一样)。展开到一半时再点,从当前位置收回去。 */
   close(): void {
     if (this.ui.mode !== "open") return;
-    this.closeSheet();
+    this.queue.close();
     const p = this.morphing.length ? this.currentP() : 1;
     this.collapseFrom(this.measureMorph(), p, morphClose.duration * p, morphClose.ease);
   }
@@ -588,14 +562,14 @@ export class KitePlayerElement extends LitElement {
       ?data-immersive=${ui.immersive}
       ?data-stage=${ui.stageShown}
       ?data-idle=${ui.idle}
-      ?data-sheet=${ui.sheet}
+      ?data-sheet=${this.queue.isOpen}
       ?data-has-track=${!!t}
     >
       ${this.renderBar(s, t)}
       <div class="stage-shadow" aria-hidden="true"><div class="panel-shadow"></div><div class="bar-shadow"></div></div>
       ${this.renderStage(s, t)}
-      <div class="backdrop" @click=${this.closeSheet}></div>
-      ${this.renderSheet(s)}
+      <div class="backdrop" @click=${this.queue.close}></div>
+      ${this.queue.render(s)}
       <div class=${classMap({ toast: true, on: ui.toastOn })} role="status" aria-live="polite">${ui.toastText}</div>
     </div>`;
   }
@@ -727,57 +701,6 @@ export class KitePlayerElement extends LitElement {
     </div>`;
   }
 
-  private renderSheet(s: PlayerState): TemplateResult {
-    const ui = this.ui;
-    const ids = ui.sheetReady ? this.tabIds() : [];
-    return html`<div class="sheet" part="queue" role="dialog" aria-label="播放列表" @keydown=${this.onSheetKey}>
-      <div class="sheet-head">
-        <div class="sheet-title"><span>播放列表</span><button class="ib close-queue" aria-label="关闭" @click=${this.closeSheet}>${icons.close}</button></div>
-        <div class="tabs" role="tablist" ?hidden=${ui.sheetReady && ids.length < 2}>
-          <span
-            class="ind"
-            style=${styleMap(ui.sheetReady && ui.indW > 0 ? { width: `${ui.indW}px`, transform: `translateX(${ui.indX}px)` } : {})}
-          ></span
-          >${ids.map((id) => html`<button role="tab" data-id=${id} aria-selected=${String(id === ui.tab)} @click=${() => this.pickTab(id)}>${this.tabName(id)}</button>`)}
-        </div>
-        <button class="moderow mode-row" title=${ui.sheetName || nothing} @click=${this.onModeRowClick}>
-          <span class="mode-icon">${icons[s.mode]}</span><span class="mode-label">${modeLabels[s.mode]}</span><span class="src">${ui.sheetName ? `来自「${ui.sheetName}」` : ""}</span>
-        </button>
-      </div>
-      <div class="list" role="list">${this.renderRows(s)}</div>
-    </div>`;
-  }
-
-  private renderRows(s: PlayerState): unknown {
-    const ui = this.ui;
-    if (!ui.sheetReady) return nothing;
-    if (ui.sheetStatus === "loading") return html`<div class="empty">加载中…</div>`;
-    if (ui.sheetStatus === "error") return html`<div class="empty">${ui.sheetMessage}</div>`;
-    if (!ui.sheetTracks.length) return html`<div class="empty">这里还没有歌</div>`;
-    const cur = s.current?.id;
-    return repeat(
-      ui.sheetTracks,
-      (t, i) => `${i}:${t.id}`,
-      (t, i) => {
-        const isCur = t.id === cur;
-        const tag = [
-          t.trial ? html`<span class="rtag trial">仅试听</span>` : nothing,
-          t.access === "vip"
-            ? html`<span class="rtag vip">VIP</span>`
-            : t.access === "paid"
-              ? html`<span class="rtag paid">数字专辑</span>`
-              : nothing,
-        ];
-        const sub = [artists(t), t.album.name].filter(Boolean).join(" · ");
-        return html`<button class=${classMap({ row: true, locked: !canPlay(t), cur: isCur })} role="listitem" data-i=${i} @click=${() => this.pickRow(i)}>
-          <span class="row-main"
-            ><span class="row-title"><span class="ell">${t.title}</span>${isCur ? eq : nothing}</span><span class="row-sub">${tag}<span class="ell">${sub}</span></span></span
-          >${canPlay(t) ? html`<span class="row-dur">${formatTime(t.durationMs / 1000)}</span>` : html`<span class="lock">${icons.lock}</span>`}
-        </button>`;
-      },
-    );
-  }
-
   /**
    * renderBadge 封面左下角的音质标签。数据来源能按较低音质给地址时可以点按切换高音质(参考网易云),
    * 否则只做展示。开关的动画由 CSS 按 data-on 过渡:金色底淡入,规格从音质名后面滑出;
@@ -884,7 +807,7 @@ export class KitePlayerElement extends LitElement {
     const s = this.s;
     const prev = this.shown;
     this.shown = s;
-    if (changed.has("playlists") && this.ui.sheet) void this.loadSheet();
+    if (changed.has("playlists")) this.queue.reload();
     if (!prev || s.current !== prev.current) {
       this.lastLine = -1;
       this.endManual(false);
@@ -919,64 +842,6 @@ export class KitePlayerElement extends LitElement {
     }
     if (prev && s.playing !== prev.playing && !s.playing) this.resetIdle();
     if (prev && s.error && s.error !== prev.error) this.toast(s.error.message);
-    if (this.ui.sheet && this.ui.sheetReady) this.syncTabs();
-  }
-
-  /** syncTabs 让指示条贴合选中的 tab,并把选中项滚进可视区(tab 多时横向滚动)。 */
-  private syncTabs(animate = false): void {
-    const tabs = this.renderRoot.querySelector<HTMLElement>(".tabs");
-    if (!tabs || tabs.hidden) {
-      this.tabsAnim = 0;
-      this.tabsHold = false;
-      this.tabsRO?.disconnect();
-      return;
-    }
-    this.watchTabs(tabs);
-    const sel = tabs.querySelector<HTMLButtonElement>("button[aria-selected='true']");
-    if (!sel) return;
-    const x = sel.offsetLeft;
-    const w = sel.offsetWidth;
-    if (!w) return;
-    if (x !== this.ui.indX || w !== this.ui.indW) this.patch({ indX: x, indW: w });
-    const target = Math.max(x - (tabs.clientWidth - w) / 2, 0);
-    if (animate) this.slideTabs(tabs, target);
-    else if (this.tabsAnim === 0 && !this.tabsHold && Math.abs(tabs.scrollLeft - target) > 1) tabs.scrollLeft = target;
-  }
-
-  /** watchTabs 观察标签条尺寸变化(旋转屏幕、抽屉重开)重新贴合;没有 ResizeObserver 的老内核降级监听窗口 resize。 */
-  private watchTabs(tabs: HTMLElement): void {
-    if (typeof ResizeObserver === "undefined") {
-      if (this.tabsWatch) return;
-      this.tabsWatch = true;
-      const onResize = () => this.syncTabs();
-      window.addEventListener("resize", onResize, { passive: true });
-      this.cleanup.push(() => window.removeEventListener("resize", onResize));
-      return;
-    }
-    if (!this.tabsRO) this.tabsRO = new ResizeObserver(() => this.syncTabs());
-    this.tabsRO.observe(tabs);
-  }
-
-  /**
-   * slideTabs 平滑滚动标签条。容器滚动与指示条的 transform 用同一条 --ease 曲线与时长,
-   * 两个动画逐帧同步,pill 相对选中按钮才不会因为缓动不同而漂移、甩动。
-   */
-  private slideTabs(tabs: HTMLElement, to: number): void {
-    this.tabsHold = false; // 滚动交给本次动画管理,解除 pickTab 挂起的瞬时对齐
-    cancelAnimationFrame(this.tabsAnim);
-    const from = tabs.scrollLeft;
-    if (Math.abs(to - from) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      tabs.scrollLeft = to;
-      this.tabsAnim = 0;
-      return;
-    }
-    const t0 = performance.now();
-    const step = (now: number): void => {
-      const p = Math.min(1, (now - t0) / tabsDur);
-      tabs.scrollLeft = from + (to - from) * tabsEase(p);
-      this.tabsAnim = p < 1 ? requestAnimationFrame(step) : 0;
-    };
-    this.tabsAnim = requestAnimationFrame(step);
   }
 
   // ---- 事件 ----
@@ -989,7 +854,7 @@ export class KitePlayerElement extends LitElement {
   private prev = (): void => this.player.prev();
   private next = (): void => this.player.next();
   private playChorus = (): void => this.player.playChorus();
-  private onOpenQueue = (): void => void this.openSheet();
+  private onOpenQueue = (): void => void this.queue.open();
   private toCover = (): void => this.setView("cover");
   private toLyrics = (): void => this.setView("lyrics");
   private onCoverClick = (): void => {
@@ -997,7 +862,6 @@ export class KitePlayerElement extends LitElement {
   };
   private onImmersiveClick = (): void => void this.setImmersive(!this.ui.immersive, true);
   private onModeClick = (): void => this.cycleMode(true);
-  private onModeRowClick = (): void => this.cycleMode(false);
 
   private onRangeInput = (e: Event): void => {
     const pct = Number((e.target as HTMLInputElement).value) / 1000;
@@ -1015,12 +879,8 @@ export class KitePlayerElement extends LitElement {
     this.resetIdle();
     if (e.key !== "Escape") return;
     e.stopPropagation();
-    if (this.ui.sheet) this.closeSheet();
+    if (this.queue.isOpen) this.queue.close();
     else this.close();
-  };
-
-  private onSheetKey = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") this.closeSheet();
   };
 
   /**
@@ -1243,7 +1103,7 @@ export class KitePlayerElement extends LitElement {
     listen(
       window,
       openQueueEvent,
-      (e) => void this.openSheet((e as CustomEvent<{ playlist?: string }>).detail?.playlist),
+      (e) => void this.queue.open((e as CustomEvent<{ playlist?: string }>).detail?.playlist),
     );
     listen(window, toastEvent, (e) => this.toast(String((e as CustomEvent<string>).detail ?? "")));
     listen(window, openEvent, (e) => {
@@ -1385,7 +1245,7 @@ export class KitePlayerElement extends LitElement {
     if (this.ui.mode !== "open" || this.ui.view !== "lyrics" || this.ui.immersive) return;
     this.timers.idle = window.setTimeout(
       () => {
-        if (!this.player.state.playing || this.ui.view !== "lyrics" || this.ui.immersive || this.ui.sheet) return;
+        if (!this.player.state.playing || this.ui.view !== "lyrics" || this.ui.immersive || this.queue.isOpen) return;
         this.patch({ idle: true });
       },
       this.ui.mobile ? idleDelay.mobile : idleDelay.desktop,
@@ -1623,108 +1483,6 @@ export class KitePlayerElement extends LitElement {
     this.player.seek(line.time / 1000);
     void this.player.play();
   };
-
-  // ---- 播放列表抽屉 ----
-
-  private async openSheet(playlist?: string): Promise<void> {
-    if (!this.player.state.current && !this.playlistIds().length && !playlist) return;
-    this.patch({ sheet: true, tab: playlist ?? this.player.state.playlist?.id ?? this.playlistIds()[0] ?? "queue" });
-    await this.loadSheet();
-    await this.updateComplete;
-    this.q(".close-queue").focus({ preventScroll: true });
-  }
-
-  private closeSheet = (): void => {
-    if (!this.ui.sheet) return;
-    this.patch({ sheet: false });
-    this.resetIdle();
-  };
-
-  private pickTab(id: string): void {
-    // 只挂起瞬时对齐,不动 tabsAnim:进行中的动画句柄留给 slideTabs 取消,避免两个回调同时写 scrollLeft
-    this.tabsHold = true;
-    this.patch({ tab: id });
-    void this.loadSheet();
-    void this.updateComplete.then(() => this.syncTabs(true));
-  }
-
-  private tabIds(): string[] {
-    const ids = this.playlistIds();
-    const cur = this.player.state.playlist?.id;
-    if (cur && !ids.includes(cur)) ids.unshift(cur);
-    if (!cur && this.player.state.queue.length) ids.unshift("queue");
-    return ids;
-  }
-
-  /** loadSheet 取当前标签的歌曲:当前队列直接用,其它歌单向数据来源取。 */
-  private async loadSheet(): Promise<void> {
-    const ids = this.tabIds();
-    const tab = ids.includes(this.ui.tab) ? this.ui.tab : (ids[0] ?? "queue");
-    const s = this.player.state;
-    this.prefetchTabNames(ids);
-    if (tab === "queue" || tab === s.playlist?.id) {
-      this.patch({
-        tab,
-        sheetReady: true,
-        sheetStatus: "ready",
-        sheetTracks: s.queue,
-        sheetName: s.playlist?.name ?? "",
-      });
-      return;
-    }
-    this.patch({ tab, sheetReady: true, sheetStatus: "loading", sheetName: "" });
-    try {
-      const pl = await this.player.loadPlaylist(tab);
-      this.tabPlaylists.set(tab, pl);
-      if (this.ui.tab !== tab) return;
-      this.patch({ sheetStatus: "ready", sheetTracks: pl.tracks, sheetName: pl.name });
-    } catch (err) {
-      if (this.ui.tab !== tab) return;
-      this.patch({ sheetStatus: "error", sheetMessage: (err as Error).message || "歌单加载失败" });
-    }
-  }
-
-  /** prefetchTabNames 取其它标签的歌单(播放核心会缓存),标签上显示歌单名而不是「歌单」。 */
-  private prefetchTabNames(ids: string[]): void {
-    for (const id of ids) {
-      if (id === "queue" || id === this.player.state.playlist?.id || this.tabPlaylists.has(id)) continue;
-      this.player.loadPlaylist(id).then(
-        (pl) => {
-          this.tabPlaylists.set(id, pl);
-          this.requestUpdate();
-        },
-        () => {
-          // 取不到时标签显示「歌单」,点开时再报错。
-        },
-      );
-    }
-  }
-
-  private tabName(id: string): string {
-    if (id === "queue") return "当前播放";
-    if (id === this.player.state.playlist?.id) return this.player.state.playlist.name;
-    return this.tabPlaylists.get(id)?.name ?? "歌单";
-  }
-
-  private pickRow(i: number): void {
-    const t = this.ui.sheetTracks[i];
-    if (!t) return;
-    if (!canPlay(t)) {
-      this.toast(unplayableMessage(t));
-      return;
-    }
-    const s = this.player.state;
-    if (s.current?.id === t.id) {
-      void this.player.toggle();
-      return;
-    }
-    if (this.ui.tab === "queue" || this.ui.tab === s.playlist?.id) {
-      this.player.setQueue(s.queue, i, s.playlist, true);
-    } else {
-      const pl = this.tabPlaylists.get(this.ui.tab);
-      this.player.setQueue(this.ui.sheetTracks, i, pl ? { id: pl.id, name: pl.name } : null, true);
-    }
-  }
 
   // ---- 其它 ----
 

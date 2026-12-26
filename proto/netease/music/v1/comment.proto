@@ -2,11 +2,60 @@ syntax = "proto3";
 
 package netease.music.v1;
 
+import "google/api/annotations.proto";
+
 option go_package = "github.com/VOD-Studio/kite/gen/go/netease/music/v1;mmpb";
 
-// 评论域 Phase A(#28):本文件只落消息,不建 service。
-// endpoint 声明与 CLI 直连先用这些消息;rpc 建模(CommentService)与
-// gRPC / REST 暴露留第二阶段,落地时在此追加 service 定义并补 rpc 守护登记。
+// 评论域(issue #28)。评论区由「资源类型 + 资源 ID」定位,评论 ID 只在所属评论区内有效,
+// 所以针对单条评论的操作也要带资源类型和资源 ID。
+
+// CommentService 提供评论的查询与写操作。
+service CommentService {
+  // CommentList 分页获取评论列表(可选登录:带凭据时 liked 反映该账号的点赞状态)。
+  rpc CommentList(CommentListRequest) returns (CommentListResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/comments"
+    };
+  }
+
+  // HotComments 分页获取热门评论(可选登录,同 CommentList)。
+  rpc HotComments(HotCommentsRequest) returns (HotCommentsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/comments/hot"
+    };
+  }
+
+  // AddComment 发表评论(写操作,需登录态)。
+  rpc AddComment(AddCommentRequest) returns (AddCommentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/comments"
+      body: "*"
+    };
+  }
+
+  // ReplyComment 回复一条评论(写操作,需登录态)。
+  rpc ReplyComment(ReplyCommentRequest) returns (ReplyCommentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/comments/{comment_id}/replies"
+      body: "*"
+    };
+  }
+
+  // LikeComment 点赞 / 取消点赞评论(写操作,需登录态)。
+  rpc LikeComment(LikeCommentRequest) returns (LikeCommentResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/comments/{comment_id}/like"
+      body: "*"
+    };
+  }
+
+  // DeleteComment 删除自己的评论(写操作,需登录态)。
+  rpc DeleteComment(DeleteCommentRequest) returns (DeleteCommentResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/comments/{comment_id}"
+    };
+  }
+}
 
 // 评论资源类型(上游以 threadId 前缀区分:歌曲 R_SO_4_、MV R_MV_5_、
 // 歌单 A_PL_0_、专辑 R_AL_3_)。
@@ -166,8 +215,8 @@ message AddCommentRequest {
 
 // AddComment 响应。
 message AddCommentResponse {
-  // 新评论 ID(上游匿名拦截验证受限,登录态下的实际回填形状留第二阶段核对;
-  // 拿不到时为 0,操作是否成功以调用不报错为准)。
+  // 新评论 ID。登录态下的上游回填形状尚未用真实账号核对,拿不到时为 0;
+  // 操作是否成功以调用不报错为准。
   int64 comment_id = 1;
 }
 

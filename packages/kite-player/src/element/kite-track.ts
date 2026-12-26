@@ -6,7 +6,7 @@ import { firstSungIndex, formatTime, lineUnits, wordProgress } from "../core/lyr
 import type { Player } from "../core/player";
 import type { LyricLine, Lyrics, PlayerState, Track } from "../core/types";
 import { blob, coverPh, eq, icons } from "./icons";
-import { cardSheet } from "./styles";
+import { cardSheet } from "./styles/card";
 import {
   artists,
   canPlay,

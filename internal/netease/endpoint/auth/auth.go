@@ -24,9 +24,17 @@ func weapiMeta(path string) engine.Meta {
 	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthAnonymous}
 }
 
+// writeMeta 同 weapiMeta,但标记为写操作:发验证码、消费验证码、轮换登录凭据
+// 都不能在结果不明时自动重发。
+func writeMeta(path string) engine.Meta {
+	m := weapiMeta(path)
+	m.Write = true
+	return m
+}
+
 // SendCaptcha 发送验证码。
 var SendCaptcha = &engine.Endpoint[*mmpb.SendCaptchaRequest, *mmpb.SendCaptchaResponse]{
-	Meta:    weapiMeta("/weapi/sms/captcha/sent"),
+	Meta:    writeMeta("/weapi/sms/captcha/sent"),
 	NewResp: func() *mmpb.SendCaptchaResponse { return &mmpb.SendCaptchaResponse{} },
 	MapRequest: func(req *mmpb.SendCaptchaRequest) (map[string]any, error) {
 		return map[string]any{"cellphone": req.GetPhone(), "ctcode": "86"}, nil
@@ -40,7 +48,7 @@ var SendCaptcha = &engine.Endpoint[*mmpb.SendCaptchaRequest, *mmpb.SendCaptchaRe
 // 从 Set-Cookie 回填);解不出时宽容返回空 Session(CLI 仍可落盘仅 cookie 的会话,
 // service 按「无账号」报未登录)。托管账号由 server 适配器持久化。
 var LoginCellphone = &engine.Endpoint[*mmpb.LoginByCellphoneRequest, *mmpb.LoginByCellphoneResponse]{
-	Meta:    weapiMeta("/weapi/login/cellphone"),
+	Meta:    writeMeta("/weapi/login/cellphone"),
 	NewResp: func() *mmpb.LoginByCellphoneResponse { return &mmpb.LoginByCellphoneResponse{} },
 	MapRequest: func(req *mmpb.LoginByCellphoneRequest) (map[string]any, error) {
 		return map[string]any{
@@ -136,7 +144,7 @@ var Logout = &engine.Endpoint[*mmpb.LogoutRequest, *mmpb.LogoutResponse]{
 // RefreshLogin 刷新登录态:新的 MUSIC_U 等经 Set-Cookie 下发(只有 weapi 回传 Set-Cookie);
 // cookie 失效时上游返回 code=301(映射为未授权)。响应体无用户信息。
 var RefreshLogin = &engine.Endpoint[*mmpb.RefreshLoginRequest, *mmpb.RefreshLoginResponse]{
-	Meta:    weapiMeta("/weapi/login/token/refresh"),
+	Meta:    writeMeta("/weapi/login/token/refresh"),
 	NewResp: func() *mmpb.RefreshLoginResponse { return &mmpb.RefreshLoginResponse{} },
 	MapRequest: func(_ *mmpb.RefreshLoginRequest) (map[string]any, error) {
 		return map[string]any{}, nil

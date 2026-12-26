@@ -3,7 +3,7 @@ import "../src/element";
 import { Player } from "../src/core/player";
 import type { Playlist, Track } from "../src/core/types";
 import { KitePlayerElement } from "../src/element";
-import { withDark } from "../src/element/styles";
+import { withDark } from "../src/element/styles/dark";
 import { FakeAudio, fakeSource, flush, track } from "./helpers";
 
 const playlist: Playlist = {
@@ -344,6 +344,123 @@ describe("<kite-player>", () => {
     await settle(el);
     const tabs = [...root.querySelectorAll<HTMLButtonElement>(".tabs button")].map((b) => b.textContent);
     expect(tabs).toEqual(["写作时听", "写作时听"]);
+  });
+
+  it("快速切换标签:先点的歌单晚返回,不覆盖后点的", async () => {
+    const pending = new Map<string, (p: Playlist) => void>();
+    player.setSource({
+      ...fakeSource(playlist),
+      playlist: (id) => (id === "100" ? Promise.resolve(playlist) : new Promise((resolve) => pending.set(id, resolve))),
+    });
+    const el = await mount(`<kite-player playlists="100,200,300"></kite-player>`);
+    const root = shadow(el);
+    root.querySelector<HTMLButtonElement>(".bar .open-queue")?.click();
+    await settle(el);
+    const tab = (id: string) => root.querySelector<HTMLButtonElement>(`.tabs [data-id="${id}"]`);
+    tab("200")?.click();
+    tab("300")?.click();
+    await settle(el);
+    expect(root.querySelector(".list .empty")?.textContent).toContain("加载中");
+    pending.get("300")?.({ ...playlist, id: "300", name: "后点的", tracks: [track("9", { title: "后点的歌" })] });
+    await settle(el);
+    pending.get("200")?.({ ...playlist, id: "200", name: "先点的" });
+    await settle(el);
+    expect(tab("300")?.getAttribute("aria-selected")).toBe("true");
+    expect([...root.querySelectorAll(".list .row-title .ell")].map((n) => n.textContent)).toEqual(["后点的歌"]);
+    expect(root.querySelector(".moderow .src")?.textContent).toContain("后点的");
+  });
+
+  it("抽屉打开时移除元素:停止观察标签条;放回后重新观察", async () => {
+    const original = globalThis.ResizeObserver;
+    const watching = new Set<Element>();
+    globalThis.ResizeObserver = class {
+      private own = new Set<Element>();
+      observe(target: Element): void {
+        if (!target.classList.contains("tabs")) return;
+        this.own.add(target);
+        watching.add(target);
+      }
+      unobserve(): void {}
+      disconnect(): void {
+        for (const target of this.own) watching.delete(target);
+        this.own.clear();
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      const el = await mount(`<kite-player playlists="100,200"></kite-player>`);
+      shadow(el).querySelector<HTMLButtonElement>(".bar .open-queue")?.click();
+      await settle(el);
+      await settle(el);
+      expect(watching.size).toBe(1);
+      el.remove();
+      expect(watching.size).toBe(0);
+      document.body.append(el);
+      await settle(el);
+      expect(watching.size).toBe(1);
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
+  });
+
+  it("标签条滚动到一半时移除元素:放回后仍能把选中的标签对齐到中间", async () => {
+    const proto = HTMLElement.prototype;
+    const sizes = { offsetLeft: 300, offsetWidth: 50, clientWidth: 100 };
+    const original = Object.fromEntries(Object.keys(sizes).map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)]));
+    for (const [k, value] of Object.entries(sizes)) Object.defineProperty(proto, k, { configurable: true, value });
+    try {
+      const el = await mount(`<kite-player playlists="100,200"></kite-player>`);
+      const root = shadow(el);
+      root.querySelector<HTMLButtonElement>(".bar .open-queue")?.click();
+      await settle(el);
+      await settle(el);
+      const tabs = root.querySelector(".tabs") as HTMLElement;
+      expect(tabs.scrollLeft).toBe(275);
+      tabs.scrollLeft = 0;
+      root.querySelector<HTMLButtonElement>('.tabs [data-id="200"]')?.click();
+      await el.updateComplete;
+      await Promise.resolve();
+      el.remove();
+      document.body.append(el);
+      await settle(el);
+      expect(tabs.scrollLeft).toBe(275);
+    } finally {
+      for (const [k, d] of Object.entries(original)) {
+        if (d) Object.defineProperty(proto, k, d);
+        else delete (proto as unknown as Record<string, unknown>)[k];
+      }
+    }
+  });
+
+  it("没有 ResizeObserver 时监听窗口 resize:移除后不残留,放回后恢复且只绑一次", async () => {
+    const original = globalThis.ResizeObserver;
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = undefined;
+    let listeners = 0;
+    const { addEventListener, removeEventListener } = window;
+    window.addEventListener = ((...args: Parameters<typeof addEventListener>) => {
+      if (args[0] === "resize") listeners++;
+      addEventListener.apply(window, args);
+    }) as typeof addEventListener;
+    window.removeEventListener = ((...args: Parameters<typeof removeEventListener>) => {
+      if (args[0] === "resize") listeners--;
+      removeEventListener.apply(window, args);
+    }) as typeof removeEventListener;
+    try {
+      const el = await mount(`<kite-player playlists="100,200"></kite-player>`);
+      const closed = listeners;
+      shadow(el).querySelector<HTMLButtonElement>(".bar .open-queue")?.click();
+      await settle(el);
+      await settle(el);
+      expect(listeners).toBe(closed + 1);
+      el.remove();
+      expect(listeners).toBe(0);
+      document.body.append(el);
+      await settle(el);
+      expect(listeners).toBe(closed + 1);
+    } finally {
+      globalThis.ResizeObserver = original;
+      window.addEventListener = addEventListener;
+      window.removeEventListener = removeEventListener;
+    }
   });
 
   it("试听歌:播放条与抽屉行标「仅试听」,不锁定,点击照常播放", async () => {

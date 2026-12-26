@@ -27,7 +27,16 @@ const rawCss: EsbuildPlugin = {
 export default defineConfig([
   {
     // npm 用户:ESM + 类型声明,react 由使用方提供。
-    entry: { index: "src/index.ts", element: "src/element/index.ts", react: "src/react/index.ts" },
+    // 单元素与 hooks 入口各自独立:共用代码由分包去重,入口之间不互相引用。
+    entry: {
+      index: "src/index.ts",
+      element: "src/element/index.ts",
+      "element/player": "src/element/player.ts",
+      "element/track": "src/element/track.ts",
+      "element/playlist": "src/element/playlist.ts",
+      react: "src/react/index.ts",
+      "react/hooks": "src/react/hooks-entry.ts",
+    },
     format: ["esm"],
     dts: true,
     sourcemap: true,

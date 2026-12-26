@@ -14,7 +14,7 @@ import (
 
 // loggedInWeapiMeta 构造 weapi POST + LoggedIn 的 Meta（歌曲写操作统一参数）。
 func loggedInWeapiMeta(path string) engine.Meta {
-	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn}
+	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true}
 }
 
 // Like 是喜欢/取消喜欢歌曲的接口声明（toggle）。

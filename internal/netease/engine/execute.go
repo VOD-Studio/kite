@@ -146,7 +146,8 @@ func callEndpoint[Req, Resp any](e *Engine, ctx context.Context, ep *Endpoint[Re
 
 	params, err := ep.MapRequest(req)
 	if err != nil {
-		return zero, "", fmt.Errorf("map request: %w", err)
+		// MapRequest 只依赖请求本身,失败即调用方参数不合法,请求没有发出。
+		return zero, "", fmt.Errorf("%w: %w", merrors.ErrInvalidArgument, err)
 	}
 
 	meta := ep.Meta

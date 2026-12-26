@@ -48,6 +48,8 @@ func TestToStatusError_Mapping(t *testing.T) {
 		{"上游不可用", fmt.Errorf("%w: HTTP 503", merrors.ErrUpstreamUnavailable), codes.Unavailable, ReasonUpstreamUnavailable},
 		{"熔断打开", engine.ErrCircuitOpen, codes.Unavailable, ReasonCircuitOpen},
 		{"上游响应无效", merrors.ErrInvalidResponse, codes.Internal, ReasonUpstreamInvalidResponse},
+		{"写操作被上游拒绝", fmt.Errorf("%w: code=400", merrors.ErrRejected), codes.FailedPrecondition, ReasonUpstreamRejected},
+		{"请求参数无效", fmt.Errorf("%w: 未知类型", merrors.ErrInvalidArgument), codes.InvalidArgument, ReasonInvalidArgument},
 		{"不支持", merrors.ErrUnsupportedPlatform, codes.Unimplemented, ReasonUnsupported},
 		{"未分类", errors.New("boom"), codes.Internal, ReasonInternal},
 		// 本地凭据缺失:engine 用 %w+%w 同时携带「未发出」标记与 ErrUnauthorized,映射仍应是未登录。
@@ -134,7 +136,7 @@ func TestReasonsDocumented(t *testing.T) {
 	reasons := []string{
 		ReasonLoginRequired, ReasonResourceNotFound, ReasonRateLimited, ReasonUpstreamUnavailable,
 		ReasonCircuitOpen, ReasonUpstreamInvalidResponse, ReasonUnsupported, ReasonInternal,
-		ReasonCanceled, ReasonDeadlineExceeded,
+		ReasonUpstreamRejected, ReasonInvalidArgument, ReasonCanceled, ReasonDeadlineExceeded,
 	}
 	for _, r := range reasons {
 		require.Contains(t, string(doc), "`"+r+"`", "reason %s 未出现在 docs/grpc-errors.md 的映射表里", r)

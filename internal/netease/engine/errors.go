@@ -43,6 +43,22 @@ func mapHTTPError(statusCode int, body []byte) error {
 	}
 }
 
+// checkWriteAccepted 校验写操作的业务码:明确给出且不是 200 即视为被拒绝。
+//
+// mapBodyCode 对未归类的 code(如 400 / 403)放行,交给 MapResponse 判断;写接口的响应往往
+// 只有 code,MapResponse 无从判断,放行就会把「被拒绝」报成成功。没有 code 字段时不拦。
+func checkWriteAccepted(body []byte) error {
+	var resp neteaseCodeResponse
+	if err := json.Unmarshal(body, &resp); err != nil || resp.Code == 0 || resp.Code == http.StatusOK {
+		return nil //nolint:nilerr // 解析失败即「无业务码」,与 mapBodyCode 一致
+	}
+	msg := resp.Msg
+	if msg == "" {
+		msg = resp.Message
+	}
+	return fmt.Errorf("%w: code=%d %s", merrors.ErrRejected, resp.Code, msg)
+}
+
 // mapBodyCode 检查响应体的网易云业务 code。
 func mapBodyCode(body []byte) error {
 	var resp neteaseCodeResponse

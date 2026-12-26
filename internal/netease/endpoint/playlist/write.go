@@ -21,7 +21,7 @@ import (
 
 // writeMeta 构造 weapi POST + AuthLoggedIn 的 Meta（歌单写操作统一参数）。
 func writeMeta(path string) engine.Meta {
-	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn}
+	return engine.Meta{Path: path, Method: "POST", Crypto: engine.CryptoWeAPI, Auth: session.AuthLoggedIn, Write: true}
 }
 
 // Subscribe 收藏/取消收藏歌单（返回操作后是否已收藏）。
