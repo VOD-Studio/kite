@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/textproto"
 	"time"
 
 	"google.golang.org/grpc"
@@ -218,6 +219,20 @@ func healthzHandler(h *health.Server) http.HandlerFunc {
 	}
 }
 
+// incomingHeaderMatcher 显式白名单转发 REST 凭据头到 gRPC metadata。
+// grpc-gateway v2.35+ 的 DefaultHeaderMatcher 不再自动转发任意 Grpc-Metadata-* 头(防客户端
+// 注入内部 metadata),这里只放行对外契约明确声明的两个凭据头,其余交由 DefaultHeaderMatcher 处理。
+func incomingHeaderMatcher(key string) (string, bool) {
+	switch textproto.CanonicalMIMEHeaderKey(key) {
+	case runtime.MetadataHeaderPrefix + "X-Netease-Cookie":
+		return cookieMetadataKey, true
+	case runtime.MetadataHeaderPrefix + "X-Kite-Account-Id":
+		return accountMetadataKey, true
+	default:
+		return runtime.DefaultHeaderMatcher(key)
+	}
+}
+
 // NewApp 创建双 server 应用,注入 engine 与可选的托管账号存储。
 //
 // 两个端口都在返回前完成监听:端口被占用等错误直接从这里返回,而不是启动后只写一行日志。
@@ -265,7 +280,7 @@ func NewApp(opts Options, eng *engine.Engine, accounts *account.Store) (*App, er
 	// gRPC metadata,鉴权统一在 gRPC 侧完成,REST 与 gRPC 不会出现两套规则。
 	// gRPC 启用 TLS 后 gateway 同样走 TLS:目标是本进程的回环地址,证书域名不必匹配,跳过验证。
 	gwCtx, stopGateway := context.WithCancel(context.Background())
-	gwMux := runtime.NewServeMux()
+	gwMux := runtime.NewServeMux(runtime.WithIncomingHeaderMatcher(incomingHeaderMatcher))
 	dialCreds := insecure.NewCredentials()
 	if grpcCreds != nil {
 		dialCreds = credentials.NewTLS(&tls.Config{InsecureSkipVerify: true}) //nolint:gosec // 仅本进程回环自拨,证书签给外部域名属正常部署

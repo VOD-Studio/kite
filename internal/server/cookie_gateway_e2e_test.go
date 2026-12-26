@@ -138,3 +138,25 @@ func TestGateway_CallerCookieReachesAccountReads(t *testing.T) {
 	// 详情:AllTracks 的 A 一次,随后 A / B / 匿名各一次;最后一次 A 命中缓存,不再请求上游。
 	require.Equal(t, []string{"A", "A", "B", "anon"}, seen["/weapi/v6/playlist/detail"])
 }
+
+func TestIncomingHeaderMatcher(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		header string
+		want   string
+		ok     bool
+	}{
+		{"Grpc-Metadata-X-Netease-Cookie", cookieMetadataKey, true},
+		{"grpc-metadata-x-netease-cookie", cookieMetadataKey, true},
+		{"Grpc-Metadata-X-Kite-Account-Id", accountMetadataKey, true},
+		{"grpc-metadata-x-kite-account-id", accountMetadataKey, true},
+		{"Accept", "grpcgateway-Accept", true},
+		{"Grpc-Metadata-Authorization", "", false},
+		{"Grpc-Metadata-X-Arbitrary", "", false},
+	} {
+		got, ok := incomingHeaderMatcher(tc.header)
+		require.Equal(t, tc.ok, ok, "header=%q", tc.header)
+		require.Equal(t, tc.want, got, "header=%q", tc.header)
+	}
+}
