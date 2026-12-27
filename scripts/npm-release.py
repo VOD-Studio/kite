@@ -183,8 +183,6 @@ def publish():
     if published(value, data, integrity):
         return
     require_provenance(sha)
-    if not os.environ.get("NODE_AUTH_TOKEN"):
-        raise ValueError("NPM_TOKEN is required only for new publication")
     subprocess.run(("npm", "publish", str(directory() / "kite-player.tgz"), "--registry", REGISTRY,
                     "--access", "public", "--provenance", "--ignore-scripts", "--tag",
                     "next" if "-" in value else "latest"), check=True)

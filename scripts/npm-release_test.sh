@@ -43,9 +43,8 @@ class NpmRelease(unittest.TestCase):
                'GITHUB_WORKFLOW_REF': m.common.REPO + '/.github/workflows/release-please.yml@refs/heads/main',
                'GITHUB_SHA': SHA, 'GITHUB_EVENT_NAME': 'push', 'TAG': 'player-v0.2.0',
                'RUNNER_TEMP': self.tmp.name, 'GITHUB_OUTPUT': self.tmp.name + '/out',
-               'CI_POLL_TRIES': '1', 'CI_POLL_SLEEP': '0', 'NPM_POLL_TRIES': '1', 'NPM_POLL_SLEEP': '0',
-               'NODE_AUTH_TOKEN': 'fake-token'}
-        self.env = patch.dict(os.environ, env)
+               'CI_POLL_TRIES': '1', 'CI_POLL_SLEEP': '0', 'NPM_POLL_TRIES': '1', 'NPM_POLL_SLEEP': '0'}
+        self.env = patch.dict(os.environ, env, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
         self.release = {'id': 1, 'tag_name': 'player-v0.2.0', 'draft': True, 'prerelease': False}
