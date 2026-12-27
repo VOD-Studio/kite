@@ -66,7 +66,7 @@ Each entry shares the same playback core. Sizes are minified and gzipped, includ
 No bundler is needed. The single-file build includes Lit, registers the elements, and exposes `KitePlayer`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@violetjs/kite-player@0.3.0/dist/kite-player.iife.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@violetjs/kite-player@0.4.3/dist/kite-player.iife.js"></script>
 <kite-player api="https://music.example.com" playlists="3778678"></kite-player>
 <kite-track song="1973665667"></kite-track>
 ```

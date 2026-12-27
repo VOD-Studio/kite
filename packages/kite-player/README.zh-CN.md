@@ -66,7 +66,7 @@ import "@violetjs/kite-player/element";
 不需要打包工具。单文件版本包含 Lit，会注册自定义元素，并提供全局变量 `KitePlayer`：
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@violetjs/kite-player@0.3.0/dist/kite-player.iife.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@violetjs/kite-player@0.4.3/dist/kite-player.iife.js"></script>
 <kite-player api="https://music.example.com" playlists="3778678"></kite-player>
 <kite-track song="1973665667"></kite-track>
 ```
