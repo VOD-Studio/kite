@@ -207,16 +207,18 @@ def audit(state):
             policies = api(f"{ROOT}/environments/{name}/deployment-branch-policies")["branch_policies"]
             if [(item["name"], item.get("type", "branch")) for item in policies] != [("main", "branch")]:
                 problems.append(f"{name} 只允许 main 分支,不允许 tag 或任意分支")
-        required_secrets = DEPLOY_SECRETS if name == "production" else {"NPM_TOKEN"}
         names = {item["name"] for item in api(f"{ROOT}/environments/{name}/secrets?per_page=100")["secrets"]}
-        for secret in sorted(required_secrets - names):
+        if name == "npm":
+            if "NPM_TOKEN" in names:
+                problems.append("npm 环境仍有 NPM_TOKEN;确认 OIDC 发布成功后由管理员移除旧项")
+            continue
+        for secret in sorted(DEPLOY_SECRETS - names):
             problems.append(f"{name} 环境缺少 {secret};管理员需重新设置,脚本不能读取或转移原 secret 值")
     forbidden = DEPLOY_SECRETS | {"KITE_PRODUCTION_PORT", "NPM_TOKEN"} | LEGACY_DEPLOY_SECRETS
     for scope, endpoint in (("仓库", "secrets"), ("组织", "organization-secrets")):
         names = {item["name"] for item in api(f"{ROOT}/actions/{endpoint}?per_page=100")["secrets"]}
         for name in sorted(names & forbidden):
-            environment = "npm" if name == "NPM_TOKEN" else "production"
-            problems.append(f"{scope}级存在 {name};凭据只能配置到 {environment},迁移验证后由管理员移除旧项,避免同名 secret 回退")
+            problems.append(f"{scope}级存在 {name};迁移验证后由管理员移除旧项,避免同名 secret 回退")
     for problem in problems:
         print(f"未满足: {problem}")
     if not problems:

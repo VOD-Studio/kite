@@ -7,10 +7,6 @@ on:
         description: Player release tag whose exact main CI tarball will be published
         required: true
         type: string
-    secrets:
-      NPM_TOKEN:
-        description: Explicit binding required even when the value exists only in the npm environment
-        required: true
   workflow_dispatch:
     inputs:
       tag:
@@ -58,14 +54,11 @@ jobs:
         if: steps.package.outputs.publish == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
-          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
 
-      # No install/build/pack here: publish the identical tarball consumed by CI.
-      # The npm credential is unavailable to authorization, download and recovery.
-      - name: Publish verified bytes with matching-source provenance
+      # npm validates the caller (release-please.yml) for workflow_call.
+      - name: Publish verified bytes via npm trusted publishing
         if: steps.package.outputs.publish == 'true'
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: python3 scripts/npm-release.py publish
 
       - name: Verify registry bytes and make the player release public (never Latest)

@@ -109,7 +109,6 @@ assert set(tag_rules['conditions']['ref_name']['include']) == {'refs/tags/v*', '
 assert {'deletion', 'update'} <= {r['type'] for r in tag_rules['rules']}
 # 模拟管理员完成独立凭据迁移,不是脚本读取/复制 secret 值。
 s['env_secrets'] = ['KITE_PRODUCTION_SSH_KEY','KITE_PRODUCTION_KNOWN_HOSTS','KITE_PRODUCTION_HOST']
-s['npm_env_secrets'] = ['NPM_TOKEN']
 s['repo_secrets'] = []
 # 人工加强PR审查与严格检查不应被显式apply降级。
 rules['pull_request']['parameters']['required_approving_review_count'] = 2
@@ -130,22 +129,18 @@ echo 'ok   显式配置保留人工规则/合并选择,凭据独立迁移后幂�
 python3 - <<'PY'
 import json, os
 with open(os.environ['SETTINGS_STATE']) as f: s = json.load(f)
-s['npm_env_secrets'] = []
-with open(os.environ['SETTINGS_STATE'], 'w') as f: json.dump(s, f)
-PY
-if python3 "$here/github-settings.py" >"$tmp/log" 2>&1; then echo 'FAIL npm 缺发布凭据不能被报告为就绪'; exit 1; fi
-python3 - <<'PY'
-import json, os
-with open(os.environ['SETTINGS_STATE']) as f: s = json.load(f)
 s['npm_env_secrets'] = ['NPM_TOKEN']
 with open(os.environ['SETTINGS_STATE'], 'w') as f: json.dump(s, f)
 PY
-echo 'ok   npm 必须具备独立环境凭据'
+if python3 "$here/github-settings.py" >"$tmp/log" 2>&1; then echo 'FAIL npm 环境残留的发布令牌未被报告'; exit 1; fi
+grep -q 'npm 环境.*NPM_TOKEN' "$tmp/log"
+echo 'ok   OIDC 无需 npm 环境密钥,旧令牌会被报告'
 for scope in repo_secrets org_secrets; do
   for secret in KITE_PRODUCTION_SSH_KEY NPM_TOKEN; do
   python3 - "$scope" "$secret" <<'PY'
 import json, os, sys
 with open(os.environ['SETTINGS_STATE']) as f: s = json.load(f)
+s['npm_env_secrets'] = []
 s['repo_secrets'] = []
 s['org_secrets'] = []
 s[sys.argv[1]] = [sys.argv[2]]
